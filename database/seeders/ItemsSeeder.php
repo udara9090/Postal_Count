@@ -1,0 +1,251 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class ItemsSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     *
+     * @return void
+     */
+    public function run()
+    {
+        DB::table('items')->insert([
+            [
+                'itemid' => 1,
+                'item_name' => 'Normal Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 2,
+                'item_name' => 'Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 3,
+                'item_name' => 'Printed Items/Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 4,
+                'item_name' => 'Newspapers',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 5,
+                'item_name' => 'Ad mail',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 6,
+                'item_name' => 'Eye disabled documents',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 7,
+                'item_name' => 'Air Mail',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => 'sea',
+            ],
+            [
+                'itemid' => 8,
+                'item_name' => 'Normal Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => 'sea',
+            ],
+            [
+                'itemid' => 9,
+                'item_name' => 'Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => 'sea',
+            ],
+            [
+                'itemid' => 10,
+                'item_name' => 'Printed Items',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => 'sea',
+            ],
+            [
+                'itemid' => 11,
+                'item_name' => 'Small Packets',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => 'sea',
+            ],[
+                'itemid' => 12,
+                'item_name' => 'U Packets',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => 'sea',
+            ],
+            [
+                'itemid' => 13,
+                'item_name' => 'Air Mail',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 2,
+                'item_category' => 'Air',
+            ],
+            [
+                'itemid' => 14,
+                'item_name' => 'Normal Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 2,
+                'item_category' => 'Air',
+            ],
+            [
+                'itemid' => 15,
+                'item_name' => 'Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 2,
+                'item_category' => 'Air',
+            ],
+            [
+                'itemid' => 16,
+                'item_name' => 'Printed Items',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 2,
+                'item_category' => 'Air',
+            ],
+            [
+                'itemid' => 17,
+            'item_name' => 'Small Packets',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 2,
+                'item_category' => 'Air',
+            ],
+            [
+                'itemid' => 18,
+                'item_name' => 'U Packets',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 2,
+                'item_category' => 'Air',
+            ],
+            [
+                'itemid' => 19,
+                'item_name' => 'Registered Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 20,
+                'item_name' => 'Insurance Mails',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 21,
+                'item_name' => 'Normal Parcells',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 22,
+                'item_name' => 'VPP',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 23,
+                'item_name' => 'COD',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 24,
+                'item_name' => 'International Parcells',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 25,
+                'item_name' => 'SL POST COURIER',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 26,
+                'item_name' => 'E.M.S',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 27,
+                'item_name' => 'CD Packets',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 28,
+                'item_name' => 'Bag',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+            [
+                'itemid' => 29,
+                'item_name' => 'Telemail',
+                'created_at' => now(),
+                'updated_at' => now(),
+                'column_no' => 1,
+                'item_category' => null,
+            ],
+        ]);
+    }
+}
