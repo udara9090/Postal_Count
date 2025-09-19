@@ -20,9 +20,11 @@ class DatabaseSeeder extends Seeder
         //     'name' => 'Test User',
         //     'email' => 'test@example.com',
         // ]);
-        $this->call(DpmgsSeeder::class);
-        $this->call(DivsuprtndsSeeder::class);
-        $this->call(DailyScheduleSeeder::class);
+        // $this->call(DpmgsSeeder::class);
+        // $this->call(DivsuprtndsSeeder::class);
+        // $this->call(DailyScheduleSeeder::class);
         $this->call(ItemsSeeder::class);
+        // $this->call(MonthsSeeder::class);
+        // $this->call(RevenueItems::class);
     }
 }

@@ -11,240 +11,262 @@ use App\Models\DailySchedule;
 use App\Models\EntrySummary;
 use App\Models\DailyAccepted;
 use App\Models\DailyDelivered;
+use App\Models\Divsuprtnds;
 use App\Models\DPMG;
 use App\Models\Ds;
 use App\Models\Locations;
+use PhpParser\Node\Expr\AssignOp\Div;
+use Carbon\Carbon;
 
 class Table1Controller extends Controller
 {
     
-
-    public function index()
+    public function index(Request $request,$id)
     {
-        // $user_id=1;
-        // $user_name="Admin";
-        // $location_id=1;
-        // $location_name="Chilaw";
-        // $data_entry_location_id=1;
-        // $dpmg_id=1;
-        // $ds_id=1;
-        // $spo=['Adippala','Wilpotha','Chilaw '];
-        // $spoJson=json_encode($spo);
-       // dd($spoJson);
+        
 
+        //dd($id);
        $scheduleRecord = DailySchedule::orderBy('Date', 'desc')->first();
         $schedule_id = $scheduleRecord ? $scheduleRecord->daily_schedule_id : null;
-        $month = $scheduleRecord ? $scheduleRecord->Month : null;
-        
+        $locationsArray = [];
+        //$month = $scheduleRecord ? $scheduleRecord->Month : null;
+
         if (!$schedule_id) {
             $errorMessage = "No schedule found in the Daily_Schedule table.";
             session()->flash('error', $errorMessage);
             //return redirect()->back(); // Stop further processing
         }
+        $currentMonth = Carbon::now()->month; // e.g., 7
+        $currentYear = Carbon::now()->year;   // e.g., 2025
 
+        // // Get all schedule records where the 'Month' column falls in the current month
+        $reportDateId = DailySchedule::whereMonth('Date', $currentMonth)
+                            ->whereYear('Date', $currentYear)
+                            ->pluck('daily_schedule_id');
+                            
+        $existingDraft = EntrySummary::where('location_id', $id)
+        ->where('daily_Date_id', $reportDateId)
+        ->where('status', 'Pending')
+        ->first();
+        //dd($reportDateId);
+            // Check if locationsArray has more than one location
+    
        $user_id=1;
        $user_name="Admin";
-       $location_id=1;
-       //$controlOfficeId=2;
-       $location_name="Chilaw";
-       $data_entry_location_id=3;
-       $dpmg_id=2;
-       $ds_id=5;
+        $selectedLocationId = $request->input('location_id', $id);
+        //dd($selectedLocationId);
+       $location_id = $selectedLocationId;
+       $data_entry_location_id = $location_id; // Assuming data entry location is the same as the selected location
 
-       $spo[0]['name']="Adippala";
-       $spo[1]['name']="Wilpotha";
-       $spo[2]['name']="Chilaw";
+    $location_name = Locations::where('location_id', $location_id)->value('name');
+    $data_entry_location_name = Locations::where('location_id', $data_entry_location_id)->value('name');
+       // Get location details
+    $location = Locations::where('location_id', $location_id)->first();
+        // dd($location);
+    // Check if this location has a control post office
+if ($location && $location->control_postoffice_id) {
+    // Fetch the related control office
+    $controlOffice = Locations::where('location_id', $location->control_postoffice_id)->first();
+    
+} else {
+    // This location might be a control office itself
+    $controlOffice = $location;
+}
+// dd($controlOffice);
+    $control_office_name = $controlOffice ? $controlOffice->name : 'N/A';
 
-       $spo[0]['id']=1;
-       $spo[1]['id']=2;
-       $spo[2]['id']=3;
-       
-       $data_entry_location_name="Chilaw";
-       $dpmg_name=DPMG::where('dpmg_id',$dpmg_id)->pluck('dpmg_name')->first();
-       $ds_name=Ds::where('divsuprtnd_id',$ds_id)->pluck('divsuprtnd_name')->first();
-        //dd($dpmg_name);
+    // Fetch divsup_id related to location_id
+    $ds_id = Locations::where('location_id', $location_id)->value('divsup_id');
+    
+    $ds_name=Divsuprtnds::where('divsuprtnd_id', $ds_id)->value('divsuprtnd_name');
 
+    $dpmg_id = Divsuprtnds::where('divsuprtnd_id', $ds_id)->value('dpmg_id');
 
+    // dd($ds_name);
+
+    if ($ds_id) {
+        $dsLocationName = Divsuprtnds::where('divsuprtnd_id', $ds_id)->value('divsuprtnd_name');
+    } else {
+        $dsLocationName = null;
+    }
+
+    // Build locations array
+    
+    if ($location["class" == "Sub"]) {
+        $locationsArray[] = [
+            "name" => $location->name,
+            "location_id" => $location->location_id
+        ];
+    } else {
+        $locationsArray[] = [
+            "name" => $location->name,
+            "location_id" => $location->location_id
+        ];
+
+        $otherLocations = Locations::where('control_postoffice_id', $location->location_id)
+            ->get(['location_id', 'name'])
+            ->toArray();
+
+        $locationsArray = array_merge($locationsArray, $otherLocations);
+
+        // dd($locationsArray);
+    }
+    if (count($locationsArray) === 1) {
+        // ✅ Check if record exists for this location and daily schedule
+        $alreadyCompleted = EntrySummary::where('location_id', $id)
+            ->where('daily_Date_id', $reportDateId)
+            ->where('status', 'Completed')
+            ->exists();
+
+        if ($alreadyCompleted) {
+            return redirect()->route('subPodashboard')->with('already_submitted', true);
+        }
+    }
         
        $latestDate = DailySchedule::orderBy('Date', 'desc')->first();
-
     $today=date("Y-m-d");
     //dd($today);
-    $reportDate=DailySchedule::where('Date','<=',$today)->orderby('Date','Desc')->first();
-    $reportDateId = $reportDate ? $reportDate->daily_schedule_id : null;
-    //dd($reportDateId);
-
-    $summaryData=EntrySummary::where('daily_Date_id',$reportDateId)->get();
+    
+    $reportDateId = DailySchedule::whereMonth('Date', $currentMonth)
+    ->whereYear('Date', $currentYear)
+    ->orderBy('Date', 'desc')
+    ->value('daily_schedule_id'); // ✅ this returns int or null
+    // dd($reportDateId);
+    $reportDate = DailySchedule::where('daily_schedule_id', $reportDateId)->first();
+    $month=DailySchedule::where('daily_schedule_id', $reportDateId)->value('Month');
+    
     //dd($summaryData);
     //dd($reportDate['Date']);
     // Pass both data and the latest date to the view
 
     
-    $user_privilage='SUBPO';
-    if($user_privilage=='SUBPO')
-    {
+    
        
-    return view('table1', compact( 'latestDate','user_id','user_name','location_name',
-    'data_entry_location_id','dpmg_id','ds_id','spo','reportDate','data_entry_location_name',
-    'ds_name','dpmg_name','month','location_id','reportDateId'));
-    } 
-    elseif($user_privilage=='CO')
-    {
-        return view('coReport', compact( 'latestDate','user_id','user_name','location_name',
-        'data_entry_location_id','dpmg_id','ds_id','spo','reportDate','data_entry_location_name',
-        'schedule_id','ds_name','dpmg_name','month','location_id','reportDateId'));
-    }
-    elseif($user_privilage=='DS')
-    {
-        return view('dsReport', compact( 'latestDate','user_id','user_name','location_name',
-        'data_entry_location_id','dpmg_id','ds_id','spo','reportDate','data_entry_location_name',
-        'schedule_id','ds_name','dpmg_name','month','location_id','reportDateId','summaryData'));
+    return view('table1', compact(
+    'existingDraft', // new
+    'latestDate','user_id','user_name','location_name',
+    'control_office_name','ds_name','month','location_id',
+    'reportDateId','locationsArray','data_entry_location_id',
+    'data_entry_location_name','dpmg_id','ds_id','reportDate'
+));
 
-    }
-    elseif($user_privilage=='DPMG')
-    {
-        return view('dpmgDailyReport', compact( 'latestDate','user_id','user_name','location_name',
-        'data_entry_location_id','dpmg_id','ds_id','spo','reportDate','data_entry_location_name',
-        'schedule_id','ds_name','dpmg_name','month','location_id','reportDateId'));
-    }
-    elseif($user_privilage=='ADMIN')
-    {
-        return view('islandWide', compact( 'latestDate','user_id','user_name','location_name',
-        'data_entry_location_id','dpmg_id','ds_id','spo','reportDate','data_entry_location_name',
-        'schedule_id','ds_name','dpmg_name','month','location_id','reportDateId'));
-    }
-    else
-    {
-        return view('dateEnter', compact( 'latestDate','user_id','user_name','location_name',
-        'data_entry_location_id','dpmg_id','ds_id','spo','reportDate','data_entry_location_name',
-        'schedule_id','ds_name','dpmg_name','month','location_id','reportDateId'));
-    }
+    
     
 }
     
     public function saveDetails(Request $request)
-    {
-        
-            $user_id = $request->user_id;
-            $location_id = $request->location_id;
-            $data_entry_location_id = $request->data_entry_location_id;
-            $dpmg_id = $request->dpmg_id;
-            $ds_id = $request->ds_id;
-            $spo = $request->spo;
-            $reportDateId = $request->reportDateId;
-            //dd($reportDateId);
-            
-            //$spoJson=json_encode($spo);
-           //dd($location_id);
+{
+    $action = $request->input('action'); // 'submit' or 'draft'
+    $status = $action === 'submit' ? 'Completed' : 'Pending';
+
+    // dd($action);    
+    $user_id = $request->user_id;
+    $location_id = $request->location_id;
+    $data_entry_location_id = $request->data_entry_location_id;
+    $dpmg_id = $request->dpmg_id;
+    $ds_id = $request->ds_id;
+    $reportDateId = $request->reportDateId;
+    dd($reportDateId);
+
+// dd($status);
     try {
-        // Get the latest schedule_id from Daily_Schedule
-        //dd($scheduleId);
-        // Extract session data
-        // $userId = session('user_id');
-        // $userName = session('user_name');
-        // $locationId = session('location_id');
-        // $locationName = session('location_name');
-        // $dataEntryLocationId = session('data_entry_location_id');
-        // $dpmgId = session('dpmg_id');
-        // $dsId = session('ds_id');
-        // $spo = session('spo');
+        $existing = DB::table('data_entry_summary')
+            ->where('location_id', $location_id)
+            ->where('daily_Date_id', $reportDateId)
+            ->first();
+        // dd($existing);
+        if ($existing) {
+            $dataEntryId = $existing->data_Entry_id;
+            // dd($dataEntryId);
+            if ($action === 'submit') {
+                // ✅ If draft exists, and we're submitting, change status to Completed
+                if ($existing->status === 'Pending') {
+                    DB::table('data_entry_summary')
+                        ->where('data_Entry_id', $dataEntryId)
+                        ->update(['status' => 'Completed']);
 
-        //dd($data_entry_location_id);
+                    session()->flash('success', 'Draft submitted successfully!');
+                } elseif ($existing->status === 'Completed') {
+                    session()->flash('info', 'This data is already submitted and locked.');
+                }
+            } elseif ($action === 'draft') {
+                // 🧹 Clear previous values if saving draft again
+                DB::table('daily_accepted_details')->where('data_Entry_id', $dataEntryId)->delete();
+                DB::table('daily_delivered_details')->where('data_Entry_id', $dataEntryId)->delete();
+                DB::table('monthly_accepted_details')->where('data_Entry_id', $dataEntryId)->delete();
+                DB::table('monthly_delivered_details')->where('data_Entry_id', $dataEntryId)->delete();
 
-         if (!$user_id || !$location_id || !$data_entry_location_id) {
-            throw new \Exception("Required session data is missing.");
-             //dd($location_id);
-         } 
-        
-         else{
-        //dd('here');
+                DB::table('data_entry_summary')
+                    ->where('data_Entry_id', $dataEntryId)
+                    ->update(['status' => 'Pending']);
 
-        // Save data to Data_Entry_Summary table
-        $dataEntryId = DB::table('data_entry_summary')->insertGetId([
-            'daily_Date_id' => $reportDateId,
-            'location_id' => $location_id,
-            'user_id' => $user_id,
-            'data_entry_location_id' => $data_entry_location_id,
-            'status' => "Pending", // Set a default status
-            'divsuprtnd_id'=>$ds_id,
-            'dpmg_id'=>$dpmg_id,
-        ]);
-        //dd($user_id);
-    }
-        
-    //dd($dataEntryId);
+                // 📝 Re-insert items
+                foreach ($request->all() as $name => $quantity) {
+                    if (!is_numeric($quantity) || !preg_match('/^\d+[A-Za-z]$/', $name)) continue;
 
-        // Iterate over the request to insert into Daily_Accepted or Daily_Delivered
-        foreach ($request->all() as $name => $quantity) {
-            // Skip irrelevant fields like CSRF token
-            if (!is_numeric($quantity) || !preg_match('/^\d+[A-Za-z]$/', $name)) {
-                continue;
+                    preg_match('/(\d+)([A-Za-z])/', $name, $matches);
+                    $itemId = (int)$matches[1];
+                    $type = $matches[2];
+
+                    $table = null;
+                    if ($type === 'A' && $itemId <= 18) $table = 'daily_accepted_details';
+                    elseif ($type === 'D' && $itemId <= 18) $table = 'daily_delivered_details';
+                    elseif ($type === 'A' && $itemId > 18) $table = 'monthly_accepted_details';
+                    elseif ($type === 'D' && $itemId > 18) $table = 'monthly_delivered_details';
+
+                    if ($table) {
+                        DB::table($table)->insert([
+                            'data_Entry_id' => $dataEntryId,
+                            'item_id' => $itemId,
+                            'quantity' => $quantity,
+                        ]);
+                    }
+                }
+
+                session()->flash('success', 'Draft saved successfully!');
             }
-            //dd($quantity);
+        } else {
+            // 🆕 No existing entry - create new one
+            $dataEntryId = DB::table('data_entry_summary')->insertGetId([
+                'daily_Date_id' => $reportDateId,
+                'location_id' => $location_id,
+                'user_id' => $user_id,
+                'data_entry_location_id' => $data_entry_location_id,
+                'status' => $status,
+                'divsuprtnd_id' => $ds_id,
+                'dpmg_id' => $dpmg_id,
+            ]);
 
-            // Separate number and string parts from name
-            preg_match('/(\d+)([A-Za-z])/', $name, $matches);
-            $numberPart = (int)$matches[1];
-            $itemId = $numberPart;
-            $stringPart = $matches[2];
+            // ⬇ Insert item details
+            foreach ($request->all() as $name => $quantity) {
+                if (!is_numeric($quantity) || !preg_match('/^\d+[A-Za-z]$/', $name)) continue;
 
+                preg_match('/(\d+)([A-Za-z])/', $name, $matches);
+                $itemId = (int)$matches[1];
+                $type = $matches[2];
 
-            //dd($numberPart);
+                $table = null;
+                if ($type === 'A' && $itemId <= 18) $table = 'daily_accepted_details';
+                elseif ($type === 'D' && $itemId <= 18) $table = 'daily_delivered_details';
+                elseif ($type === 'A' && $itemId > 18) $table = 'monthly_accepted_details';
+                elseif ($type === 'D' && $itemId > 18) $table = 'monthly_delivered_details';
 
-            // Save to the respective table based on the string part
-            if ($stringPart === "A" && $itemId <= 18) {
-                DB::table('daily_accepted_details')->insert([
-                    'data_Entry_id' => $dataEntryId,
-                    'item_id' => $itemId,
-                    'quantity' => $quantity,
-                ]);
-                //dd($quantity);
-            } 
-            elseif ($stringPart === "D" && $itemId < 18) {
-                DB::table('daily_delivered_details')->insert([
-                    //'daily_delivered_id' => uniqid(),
-                    'data_Entry_id' => $dataEntryId,
-                    'item_id' => $itemId,
-                    'quantity' => $quantity,
-                ]);
-                //dd($quantity);
-            }
-
-            elseif ($stringPart === "A" && $itemId > 18) {
-                DB::table('monthly_accepted_details')->insert([
-                    //'daily_delivered_id' => uniqid(),
-                    'data_Entry_id' => $dataEntryId,
-                    'item_id' => $itemId,
-                    'quantity' => $quantity,
-                ]);
-                //dd($quantity);
-            }
-
-            elseif ($stringPart === "D" && $itemId > 18) {
-                DB::table('monthly_delivered_details')->insert([
-                    //'daily_delivered_id' => uniqid(),
-                    'data_Entry_id' => $dataEntryId,
-                    'item_id' => $itemId,
-                    'quantity' => $quantity,
-                ]);
-                //dd($quantity);
+                if ($table) {
+                    DB::table($table)->insert([
+                        'data_Entry_id' => $dataEntryId,
+                        'item_id' => $itemId,
+                        'quantity' => $quantity,
+                    ]);
+                }
             }
 
-            else {
-                throw new \Exception("Invalid item ID: $itemId");
-            }
-        
+            session()->flash('success', $status === 'Completed' ? 'Submitted successfully!' : 'Draft saved!');
         }
-
-        // Flash success message to session
-        session()->flash('success', 'Data saved successfully!');
     } catch (\Exception $e) {
-        // Flash error message to session
-        session()->flash('error', 'Failed to save data! Error: ' . $e->getMessage());
+        session()->flash('error', 'Failed to save. Error: ' . $e->getMessage());
     }
 
-    // Redirect back to the previous page
-    return redirect()->back()->with('success', 'Item Count Addeed successfully!');
+    return redirect()->back();
 }
 
     

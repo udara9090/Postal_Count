@@ -20,4 +20,9 @@ class Divsuprtnds extends Model
     {
         return $this->belongsTo(EntrySummary::class, 'divsuprtnd_id', 'divsuprtnd_id');
     }
+
+    public function locations()
+{
+    return $this->hasMany(Locations::class, 'divsup_id', 'divsuprtnd_id');
+}
 }

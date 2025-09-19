@@ -13,14 +13,26 @@ return new class extends Migration
      */
     public function up()
     {
-        Schema::create ('items', function (Blueprint $table) {
-            $table->bigIncrements('itemid');
-            $table->string('item_name');
+        Schema::create ('locations', function (Blueprint $table) {
+            $table->bigIncrements('location_id');
+            $table->string('name');
+            $table->string('postal_code');
+            $table->string('shortcode');
+            $table->string('location_type');
+            $table->string('class');
+            $table->string('email');
+            $table->string('contact_number');
+            $table->string('fax_number');
+            $table->integer('divsup_id')->nullable();
+            $table->integer('control_postoffice_id')->nullable();
+            $table->integer('geo_location');
             $table->timestamps();
-            $table->integer('column_no')->default(1);
-            $table->string('item_category')->nullable(); // Added nullable column
-            
+
         });
+
+         Schema::table('locations', function (Blueprint $table) {
+         $table->index('control_postoffice_id', 'idx_control_postoffice_id');
+    });
     }
 
     /**
@@ -31,5 +43,8 @@ return new class extends Migration
     public function down()
     {
         //
+        Schema::table('locations', function (Blueprint $table) {
+      //  $table->dropIndex('idx_control_postoffice_id');
+    });
     }
 };

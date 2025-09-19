@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class Items extends Model
 {
     protected $table = 'items';
+    protected $primaryKey = 'itemid';
     protected $fillable = ['item_name','user_id','user_name','location_id'];
     use HasFactory;
 

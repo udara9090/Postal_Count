@@ -12,49 +12,285 @@ use Illuminate\Support\Facades\Response;
 use Barryvdh\DomPDF\Facade\PDF;
 use App\Models\DailyAccepted;
 use App\Models\DailyDelivered;
+use App\Models\Divsuprtnds;
 use App\Models\Items;
 use App\Models\DPMG;
 use App\Models\MonthlyDelivered;
 use App\Models\MonthlyAccepted;
 use App\Models\Ds;
+use App\Models\Locations;
+use Dotenv\Parser\Entry;
 
 class ReportController extends Controller
 {
+    public function subPoDashboard()
+    {
+        $subPoId= 3462; // Example Sub PO ID, replace with actual logic to get logged-in user's Sub PO ID
+        $subPoName = Locations::where('location_id', $subPoId)->value('name');
+        $userPrevilege = 'subpo';
+        return view('spoCount/subPoDashboard', compact('subPoName','subPoId', 'userPrevilege'));
+    }
+
+    public function controlPoDashboard()
+    {
+        $controlPoId= 540; // Example Sub PO ID, replace with actual logic to get logged-in user's Sub PO ID
+        $controlPoName = Locations::where('location_id', $controlPoId)->value('name');
+        $userPrevilege = 'controll';
+        return view('coCount/controlOfficeDashboard', compact('controlPoName','controlPoId', 'userPrevilege'));
+    }
+
+public function dsDashboard()
+    {
+        $dsId = 19; // Example DS ID, replace with actual logic to get logged-in user's DS ID
+        $userPrevilege = 'ds'; // Example privilege, replace with actual auth logic
+        $dsname = Divsuprtnds::where('divsuprtnd_id', $dsId)->value('divsuprtnd_name');
+        return view('dsCount/dsDashboard', compact('dsname','dsId','userPrevilege'));
+    }
+
+    public function dpmgDashboard()
+    {
+        $dpmg_id = 2; // Example DPMG ID, replace with actual logic to get logged-in user's DPMG ID
+        $dpmg_name = DPMG::where('dpmg_id', $dpmg_id)->value('dpmg_name');
+        $userPrevilege = 'dpmg'; // Example privilege, replace with actual auth logic
+        return view('dpmgCount/dpmgDashboard', compact('dpmg_name', 'dpmg_id', 'userPrevilege'));
+    }
+
+    public function islandWideDashboard()
+    {
+        $islandWideName = 'Island Wide Dashboard'; // Placeholder for actual logic
+        return view('islandCount/islandWideDashboard', compact('islandWideName'));
+    }
 
 
-public function subPOReport(Request $request)
+public function subPOReport(Request $request, $id, $userPrevilege)
 {
-    // Hardcoded location_id (subPO ID) for now
-    $subPOId = 1;
-    $subPOName = "Adippala"; 
-    //$location_id=1;
-    $today=date("Y-m-d");
-    //dd($today);
-    $reportDate=DailySchedule::where('Date','<=',$today)->orderby('Date','Desc')->first();
-    
+    $subPOId = $id;
+    $userPrevilege = $userPrevilege; // Get user privilege from the route parameter
+    // dd($subPOId);
 
-    // Get date range from request (default to current month if not provided)
-    $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
-    $endDate = $request->input('end_date', now()->toDateString());
+    // Get Sub PO Name
+    $subPOName = Locations::where('location_id', $subPOId)->value('name');
 
-    // Fetch all data entries related to the subPO within the date range
+    // Latest available date
+    $today = now()->toDateString();
+    $reportDate = DailySchedule::where('Date', '<=', $today)->orderBy('Date', 'desc')->first();
+
+    // Fetch months for dropdowns
+    $months = DailySchedule::distinct()
+        ->orderBy('Date')
+        ->pluck('Date')
+        ->map(fn($month) => \Carbon\Carbon::parse($month)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
+
+    // Get selected or default months
+    $startMonth = $request->start_month ?? now()->format('Y-m');
+    $endMonth = $request->end_month ?? now()->format('Y-m');
+
+    // Get date range
+    $startDate = \Carbon\Carbon::parse($startMonth . '-01')->startOfDay();
+    $endDate = \Carbon\Carbon::parse($endMonth . '-01')->endOfMonth()->endOfDay();
+
+    // ✅ Get daily schedule IDs within the selected month range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+
+        //dd($dailyDateIds);
+
+    // ✅ Now fetch EntrySummary data using daily_Date_id instead of created_at
     $entries = EntrySummary::where('location_id', $subPOId)
-    ->where('status', '!=', 'Deleted')
-    ->whereBetween('created_at', [
-        \Carbon\Carbon::parse($startDate)->startOfDay(), // Sets time to 00:00:00
-        \Carbon\Carbon::parse($endDate)->endOfDay()     // Sets time to 23:59:59
-    ])
-    ->get();
+        ->where('status', '!=', 'Deleted')
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->get();
 
-        //dd($entries);
-
-    return view('subpo_report', compact('entries', 'startDate', 'endDate','reportDate','subPOName'));
+    return view('spoCount/subpo_report', compact(
+        'entries',
+        'startMonth',
+        'endMonth',
+        'startDate',
+        'endDate',
+        'reportDate',
+        'subPOName',
+        'months',
+        'subPOId',
+        'userPrevilege'
+    ));
 }
 
+public function subpoReportSummary(Request $request, $id)
+{
+    $today = now()->toDateString();
+
+    // ✅ Get logged-in SubPO location_id (you can adjust this logic)
+    $locationId = $id; // or use: auth()->user()->location_id
+
+    // ✅ Get SPO name for display
+    $locationName = Locations::where('location_id', $locationId)->value('name');
+
+    // ✅ Get all distinct months from DailySchedule (Y-m format)
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($date) => \Carbon\Carbon::parse($date)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
+
+    // ✅ Parse selected or default months
+    $startMonth = Carbon::parse(
+    $request->input('start_month', $months->first() ?? now()->format('Y-m'))
+);
+$endMonth = Carbon::parse(
+    $request->input('end_month', now()->format('Y-m'))
+);
+
+
+    // ✅ Convert to full date range
+    $startDate = $startMonth->startOfMonth();
+    $endDate = $endMonth->endOfMonth();
+
+    // ✅ Fetch DailySchedule IDs in date range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+
+    // ✅ Fetch entry counts for this SubPO
+    $entryCount = EntrySummary::where('location_id', $locationId)
+        ->where('status', '!=', 'Deleted')
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->count();
+        // dd($entryCount);
+
+    return view('spoCount/subpoReportsSummary', [
+        'startDate' => $startMonth->format('Y-m'),
+        'endDate' => $endMonth->format('Y-m'),
+        'entryCount' => $entryCount,
+        'locationName' => $locationName,
+        'months' => $months,
+        'locationId' => $locationId
+    ]);
+}
+
+public function subpoMonthlyReportSummary(Request $request,$id)
+{
+    $today = now()->toDateString();
+
+    // ✅ Get logged-in SubPO location_id (adjust if needed)
+    $locationId = $id; // or use: auth()->user()->location_id
+
+    // ✅ Get SubPO name
+    $locationName = Locations::where('location_id', $locationId)->value('name');
+
+    // ✅ Get all distinct months from MonthlySchedule (Y-m format)
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($date) => \Carbon\Carbon::parse($date)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
+
+    // ✅ Parse selected or default months
+    $startMonth = Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = Carbon::parse($request->input('end_month', now()->format('Y-m')));
+
+    // ✅ Convert to full month range
+    $startDate = $startMonth->startOfMonth();
+    $endDate = $endMonth->endOfMonth();
+
+    // ✅ Get MonthlySchedule IDs in the range
+    $monthlyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+
+    // ✅ Count entries for SubPO in the selected monthly range
+    $entryCount = EntrySummary::where('location_id', $locationId)
+        ->where('status', '!=', 'Deleted')
+        ->whereIn('daily_Date_id', $monthlyDateIds)
+        ->count();
+
+    return view('spoCount/subpoReportsMonthlySummary', [
+        'startDate' => $startMonth->format('Y-m'),
+        'endDate' => $endMonth->format('Y-m'),
+        'entryCount' => $entryCount,
+        'locationName' => $locationName,
+        'months' => $months,
+        'locationId' => $locationId
+    ]);
+}
+
+
+public function subPOReportMonthly(Request $request,$id,$userPrevilege)
+{
+    $locationId = $id;
+    $userPrevilege = $userPrevilege;
+
+    // Get Sub PO Name
+    $subPOName = Locations::where('location_id', $locationId)->value('name');
+
+    // Latest available date
+    $today = now()->toDateString();
+    $reportDate = DailySchedule::where('Date', '<=', $today)->orderBy('Date', 'desc')->first();
+
+    // Fetch months for dropdowns
+    $months = DailySchedule::distinct()
+        ->orderBy('date', 'asc')
+        ->pluck('date')
+        ->map(fn($month) => \Carbon\Carbon::parse($month)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
+
+    // Get selected or default months
+    $startMonth = $request->start_month ?? now()->format('Y-m');
+    $endMonth = $request->end_month ?? now()->format('Y-m');
+
+    // Get date range
+    $startMonth = \Carbon\Carbon::parse($startMonth . '-01')->startOfDay();
+    $endMonth = \Carbon\Carbon::parse($endMonth . '-01')->endOfMonth()->endOfDay();
+    // dd($startMonth, $endMonth);
+
+    // ✅ Get daily schedule IDs within the selected month range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startMonth, $endMonth])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+        //dd($dailyDateIds);
+
+    // ✅ Now fetch EntrySummary data using daily_Date_id instead of created_at
+    $entries = EntrySummary::where('location_id', $locationId)
+        ->where('status', '!=', 'Deleted')
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->get();
+
+    return view('spoCount/subPoReportMonthly', compact(
+        'entries',
+        'startMonth',
+        'endMonth',
+        'reportDate',
+        'subPOName',
+        'months',
+        'locationId',
+        'userPrevilege'
+    ));
+}
 public function showEntryDetails($id)
 {
-    $location_id=3;
-    $data_entry_location_id=3;
+    $location_id=EntrySummary::where('data_Entry_id', $id)->value('location_id');
+    $dsId=EntrySummary::where('data_Entry_id', $id)->value('divsuprtnd_id');
+    $dsname = Divsuprtnds::where('divsuprtnd_id', $dsId)->value('divsuprtnd_name');
+    $userPrevilege = request('userPrevilege'); // retrieve the query param
+// dd($location_id);
+    // dd($dpmg_ID);
+
+    
+    
+    $data_entry_location_id=EntrySummary::where('data_Entry_id', $id)->value('data_entry_location_id');
 
     // Load the main summary record
     $entry = EntrySummary::findOrFail($id);
@@ -65,7 +301,8 @@ public function showEntryDetails($id)
     // Load related details (daily accepted, delivered, monthly accepted, delivered)
     $Items= Items::get();
     $dailyAccepted = DailyAccepted::with('items')->where('data_Entry_id', $id)->get();
-    //dd($dailyAccepted);
+
+    // dd($dailyAccepted);
     $dailyDelivered = DailyDelivered::with('items')->where('data_Entry_id', $id)->get();
     //$dailyDelivered = DB::table('daily_delivered_details')->where('data_Entry_id', $id)->get();
     $monthlyAccepted = DB::table('monthly_accepted_details')->where('data_Entry_id', $id)->get();
@@ -75,9 +312,9 @@ public function showEntryDetails($id)
     $item = null;
     $itemId = null;
     $itemName = 'Item not found';
-    $location_name="Chilaw";
-    $dpmg_id=1;
-    $dpmg_name=DPMG::where('dpmg_id',$dpmg_id)->pluck('dpmg_name')->first();
+    $location_name= Locations::where('location_id', $location_id)->pluck('name')->first();
+    // dd($location_name);
+    
 
     // Check daily accepted details for itemid
     if ($dailyAccepted->isNotEmpty()) {
@@ -99,177 +336,301 @@ public function showEntryDetails($id)
 
     return view('entry_details', compact(
         'entry', 'schedule', 'dailyAccepted', 'dailyDelivered','location_id', 
-        'monthlyAccepted', 'monthlyDelivered', 'itemName', 'itemId', 'item','Items','location_name','dpmg_name',
-        'data_entry_location_id',
+        'monthlyAccepted', 'monthlyDelivered', 'itemName', 'itemId', 'item','Items','location_name','dsname',
+        'data_entry_location_id', 'userPrevilege'
     ));
 }
 
 
-public function coReport(Request $request)
+public function coReport(Request $request,$id,$userPrevilege)
 {
-    $today = date("Y-m-d");
-    $dataEntryLocationId = 3; // Hardcoded for now
-    $dataEntryLocationName = "Chilaw";
+    // ✅ Replace this with the actual logged-in Control PO's ID (e.g., from auth)
+    $controlPoId = $id;
+    $userPrevilege = $userPrevilege;
 
-    // Define SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+    // ✅ Get sub post office location IDs under this control PO
+    $subPoIds = Locations::where('control_postoffice_id', $controlPoId)->pluck('location_id');
 
-    // Get the latest report date from DailySchedule
-    $reportDate = DailySchedule::where('Date', '<=', $today)
-        ->orderBy('Date', 'Desc')
-        ->first();
+    // ✅ Control PO Name (optional for display)
+    $controlPoName = Locations::where('location_id', $controlPoId)->value('name');
+    $today = now()->toDateString();
+    $reportDate = DailySchedule::where('Date', '<=', $today)->orderBy('Date', 'desc')->first();
 
-    // Get date range from request (default: current month)
-    $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
-    $endDate = $request->input('end_date', now()->toDateString());
+    // ✅ All available months from DailySchedule table
+    $months = DailySchedule::distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($month) => \Carbon\Carbon::parse($month)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
 
-    // Fetch entries where data_entry_location_id = 1, status is NOT 'cancelled', and within the date range
-    $entries = EntrySummary::where('data_entry_location_id',$dataEntryLocationId)
+    // ✅ Get selected or default months
+    $startMonth = $request->start_month ?? now()->format('Y-m');
+    $endMonth = $request->end_month ?? now()->format('Y-m');
+
+    // ✅ Convert to full date range
+    $startDate = \Carbon\Carbon::parse($startMonth . '-01')->startOfDay();
+    $endDate = \Carbon\Carbon::parse($endMonth . '-01')->endOfMonth()->endOfDay();
+
+    // ✅ Get daily schedule IDs in the date range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+
+    // ✅ Get entries where location_id is under this control PO & within the date range
+    $entries = EntrySummary::whereIn('location_id', $subPoIds)
         ->where('status', '!=', 'Deleted')
-        ->whereBetween('created_at', [\Carbon\Carbon::parse($startDate)->startOfDay(),
-        \Carbon\Carbon::parse($endDate)->endOfDay()])
+        ->whereIn('daily_Date_id', $dailyDateIds)
         ->get();
 
-    // Extract unique location_ids linked to these entries
-    $relatedLocations = $entries->pluck('location_id')->unique();
-
-    // Get count of entries for each location_id
-    $locationCounts = EntrySummary::where('data_entry_location_id', $dataEntryLocationId)
-        ->where('status', '!=', 'Deleted')
-        ->whereBetween('created_at', 
-        [
-        \Carbon\Carbon::parse($startDate)->startOfDay(),
-        \Carbon\Carbon::parse($endDate)->endOfDay()])
-        ->selectRaw('location_id, COUNT(*) as total')
-        ->groupBy('location_id')
-        ->pluck('total', 'location_id'); // Returns an associative array [location_id => total]
-
-        //dd($locationCounts);
-    // Ensure all SPO locations are included, even if they have zero entries
-    $finalCounts = [];
-    foreach ($spo as $location) {
-        $finalCounts[$location['id']] = $locationCounts[$location['id']] ?? 0;
-    }
-
-    return view('coReport', [
-        'entries' => $entries,
-        'startDate' => $startDate,
-        'endDate' => $endDate,
-        'reportDate' => $reportDate,
-        'relatedLocations' => $relatedLocations,
-        'locationCounts' => $finalCounts, // Use finalCounts to ensure all locations are included
-        'spo' => $spo,
-        'dataEntryLocationName' => $dataEntryLocationName,
-
-        //dd($finalCounts)
-    ]);
+    return view('coCount/coReport', compact(
+        'entries',
+        'startMonth',
+        'endMonth',
+        'startDate',
+        'endDate',
+        'months',
+        'controlPoName',
+        'controlPoId',
+        'reportDate',
+        'userPrevilege'
+    ));
 }
 
-public function cosummary(Request $request)
+public function coReportMonthly(Request $request,$id,$userPrevilege)
 {
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
-    $dataEntryLocationId = 3;
-    $dataEntryLocationName = "Chilaw";
+    // ✅ Replace this with the actual logged-in Control PO's ID (e.g., from auth)
+    $locationId = $id;
+    $userPrevilege = $userPrevilege;
+    // dd($locationId);
 
-        // Get date range from request (default: current month)
-        $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
-        $endDate = $request->input('end_date', now()->toDateString());
+    // ✅ Get sub post office location IDs under this control PO
+    $subPoIds = Locations::where('control_postoffice_id', $locationId)->pluck('location_id');
 
-    $locationCounts = EntrySummary::where('data_entry_location_id', $dataEntryLocationId)
+    // ✅ Control PO Name (optional for display)
+    $controlPoName = Locations::where('location_id', $locationId)->value('name');
+    $today = now()->toDateString();
+    $reportDate = DailySchedule::where('Date', '<=', $today)->orderBy('Date', 'desc')->first();
+
+    // ✅ All available months from DailySchedule table
+    $months = DailySchedule::distinct()
+        ->orderBy('Date')
+        ->pluck('Date')
+        ->map(fn($month) => \Carbon\Carbon::parse($month)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
+
+    // ✅ Get selected or default months
+    $startMonth = $request->start_month ?? now()->format('Y-m');
+    $endMonth = $request->end_month ?? now()->format('Y-m');
+
+    // ✅ Convert to full date range
+    $startDate = \Carbon\Carbon::parse($startMonth . '-01')->startOfDay();
+    $endDate = \Carbon\Carbon::parse($endMonth . '-01')->endOfMonth()->endOfDay();
+    // dd($startDate, $endDate);
+    // ✅ Get daily schedule IDs in the date range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+            // dd($dailyDateIds);
+
+    // ✅ Get entries where location_id is under this control PO & within the date range
+    $entries = EntrySummary::whereIn('location_id', $subPoIds)
         ->where('status', '!=', 'Deleted')
-        ->whereBetween('created_at', 
-        [
-        \Carbon\Carbon::parse($startDate)->startOfDay(),
-        \Carbon\Carbon::parse($endDate)->endOfDay()])
-        ->selectRaw('location_id, COUNT(*) as total')
-        ->groupBy('location_id')
-        ->pluck('total', 'location_id'); // Returns an associative array [location_id => total]
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->get();
 
-        //dd($locationCounts);
-    // Ensure all SPO locations are included, even if they have zero entries
-    $finalCounts = [];
-    foreach ($spo as $location) {
-        $finalCounts[$location['id']] = $locationCounts[$location['id']] ?? 0;
-    }
-
-    return view('cosummary', compact('spo', 'locationCounts','dataEntryLocationName'));
+    return view('coCount/coReportMonthly', compact(
+        'entries',
+        'startMonth',
+        'endMonth',
+        'startDate',
+        'endDate',
+        'months',
+        'controlPoName',
+        'locationId',
+        'reportDate',
+        'userPrevilege'
+    ));
 }
 
-public function dsReport(Request $request)
+
+public function cosummary(Request $request,$id)
 {
-    $today = date("Y-m-d");  // Current date
-    $dsID = 5; // Hardcoded for now 
-    $dsOfficeName = "Chilaw"; // Hardcoded for now   
+    // 🔐 Control PO ID (replace with auth user location if needed)
+    $controlPoId = $id;
 
-    // Define SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala","control_post_office_id"=>3,'class'=>"spo"],
-        ['id' => 2, 'name' => "Wilpotha","control_post_office_id"=>3,'class'=>"spo"],
-        ['id' => 3, 'name' => "Chilaw","control_post_office_id"=>null,'class'=>"class1"],
-        ['id' => 4, 'name' => "Pankudawa","control_post_office_id"=>null,'class'=>"class2"],
-        ['id' => 5, 'name' => "Pankudawa spo","control_post_office_id"=>4,'class'=>"spo"],
-    ];
+    // 🔽 Sub Post Offices under this Control PO
+    $spoList = Locations::where('control_postoffice_id', $controlPoId)
+        ->select('location_id as id', 'name')
+        ->get();
 
-    // Convert SPO array into an associative array [id => name]
-    $spoMap = collect($spo)->pluck('name', 'id')->toArray();
+    // 📌 Control PO name for display
+    $dataEntryLocationName = Locations::where('location_id', $controlPoId)->value('name');
 
-    // Get all distinct months from the daily_schedule table in descending order (format: Year-Month)
-    $months = DailySchedule::select('Month')
-        ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
+    // 📅 Available months for dropdowns
+    $months = DailySchedule::distinct()
+        ->orderBy('Date')
+        ->pluck('Date')
+        ->map(fn($date) => \Carbon\Carbon::parse($date)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
 
-    $currentMonth = Carbon::now();
-    // Get the latest report date from DailySchedule
-    $reportDate = DailySchedule::where('Date', '<=', $today)
-        ->orderBy('Date', 'Desc')
-        ->first();
-    
-    // Set default start and end months as the current month
-    $startMonth = Carbon::parse($request->input('start_month', $currentMonth->format('Y-m')));
-    $endMonth = Carbon::parse($request->input('end_month', $currentMonth->format('Y-m')));
-    
-    // Set first and last date of selected months
-    $startDate = $startMonth->startOfMonth()->format('Y-m-1');
-    $endDate = $endMonth->endOfMonth()->format('Y-m-t');
+    // 📅 Get selected or default months
+    $startMonth = $request->start_month ?? now()->format('Y-m');
+    $endMonth = $request->end_month ?? now()->format('Y-m');
 
-    //dd($startDate,$endDate);
-    
-    // Fetch daily_schedule_id's within the given date range
-    $dailyDateIds = DailySchedule::whereBetween('date', [$startDate, $endDate])
+    // ✅ Convert month values to full date range
+    $startDate = \Carbon\Carbon::parse($startMonth . '-01')->startOfDay();
+    $endDate = \Carbon\Carbon::parse($endMonth . '-01')->endOfMonth()->endOfDay();
+    //dd($startDate, $endDate);
+
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
         ->pluck('daily_schedule_id');
-        //dd($dailyDateIds);
 
-    // Initialize result arrays
+    $locationCounts = EntrySummary::whereIn('location_id', $spoList->pluck('id')) // 🔁 Fix here
+    ->where('status', '!=', 'Deleted')
+    ->whereIn('daily_Date_id', $dailyDateIds)
+    ->selectRaw('location_id, COUNT(*) as total')
+    ->groupBy('location_id')
+    ->pluck('total', 'location_id'); // Returns [location_id => total]
+
+    //dd($locationCounts);
+    // 💡 Ensure all SPOs are present, even if 0
+    $finalCounts = [];
+    foreach ($spoList as $location) {
+        $finalCounts[$location->id] = $locationCounts[$location->id] ?? 0;
+    }
+
+    return view('coCount/cosummary', compact(
+        'spoList',
+        'finalCounts',
+        'dataEntryLocationName',
+        'months',
+        'startMonth',
+        'endMonth',
+        'controlPoId'
+    ));
+}
+
+public function cosummaryMonthly(Request $request,$id)
+{
+    // 🔐 Control PO ID (replace with auth user location if needed)
+    $locationId = $id;
+
+    // 🔽 Sub Post Offices under this Control PO
+    $spoList = Locations::where('control_postoffice_id', $locationId)
+        ->select('location_id as id', 'name')
+        ->get();
+
+    // 📌 Control PO name for display
+    $dataEntryLocationName = Locations::where('location_id', $locationId)->value('name');
+
+    // 📅 Available months for dropdowns
+    $months = DailySchedule::distinct()
+        ->orderBy('Date')
+        ->pluck('Date')
+        ->map(fn($date) => \Carbon\Carbon::parse($date)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
+
+    // 📅 Get selected or default months
+    $startMonth = $request->start_month ?? now()->format('Y-m');
+    $endMonth = $request->end_month ?? now()->format('Y-m');
+
+    // ✅ Convert month values to full date range
+    $startDate = \Carbon\Carbon::parse($startMonth . '-01')->startOfDay();
+    $endDate = \Carbon\Carbon::parse($endMonth . '-01')->endOfMonth()->endOfDay();
+    //dd($startDate, $endDate);
+
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+
+    $locationCounts = EntrySummary::whereIn('location_id', $spoList->pluck('id')) // 🔁 Fix here
+    ->where('status', '!=', 'Deleted')
+    ->whereIn('daily_Date_id', $dailyDateIds)
+    ->selectRaw('location_id, COUNT(*) as total')
+    ->groupBy('location_id')
+    ->pluck('total', 'location_id'); // Returns [location_id => total]
+
+    //dd($locationCounts);
+    // 💡 Ensure all SPOs are present, even if 0
+    $finalCounts = [];
+    foreach ($spoList as $location) {
+        $finalCounts[$location->id] = $locationCounts[$location->id] ?? 0;
+    }
+
+    return view('coCount/cosummaryMonthly', compact(
+        'spoList',
+        'finalCounts',
+        'dataEntryLocationName',
+        'months',
+        'startMonth',
+        'endMonth',
+        'locationId'
+
+    ));
+}
+
+public function dsReport(Request $request,$id,$previlege)
+{
+    $today = now()->toDateString();
+    $dsID = $id; // ✅ Hardcoded for now — replace with Auth::user()->id if needed
+    $dsOfficeName = Divsuprtnds::where('divsuprtnd_id', $dsID)->value('divsuprtnd_name');
+    $userPrevilege = $previlege; // ✅ Hardcoded for now — replace with Auth::user()->previlege if needed
+
+    $controlOffices = Locations::where('divsup_id', $dsID)
+    ->whereNull('control_postoffice_id') // Control offices usually have no parent
+    ->get(['location_id', 'name']);
+
+
+    // ✅ Get SPO list under this DS
+    $spo = Locations::where('divsup_id', $dsID)->get(['location_id', 'name', 'control_postoffice_id', 'class']);
+    $spoMap = $spo->pluck('name', 'location_id')->toArray();
+
+    // ✅ All available months (from daily schedule)
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())); // ✅ Exclude future months
+
+    // ✅ Get start/end month from request or default to current month
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startDate = $startMonth->startOfMonth()->format('Y-m-d');
+    $endDate = $endMonth->endOfMonth()->format('Y-m-d');
+
+    // ✅ Get daily schedule IDs within selected date range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+
     $results = [];
     $locationCounts = [];
 
-    // Initialize all SPO locations with zero count
+    // ✅ Initialize all SPOs with 0 count
     foreach ($spo as $location) {
-        $locationCounts[$location['id']] = 0;
+        $locationCounts[$location->location_id] = 0;
     }
 
+    $entries = collect(); // Default empty
+
     if ($dailyDateIds->isNotEmpty()) {
-        // Fetch all matching entries where divsuprtnd_id (dsID) = 5
         $entries = EntrySummary::whereIn('daily_Date_id', $dailyDateIds)
-            ->where('divsuprtnd_id', $dsID)
+            ->whereIn('location_id', $spo->pluck('location_id'))
+            ->where('status', '!=', 'Deleted')
             ->get();
 
-            //dd($entries);
-
-        // Group entries by daily_date_id and map location names
         foreach ($entries as $entry) {
             $locationName = $spoMap[$entry->location_id] ?? 'Unknown';
 
@@ -281,136 +642,157 @@ public function dsReport(Request $request)
                 'created_at' => $entry->created_at,
             ];
 
-            //dd($results);
-
-            // Increment the location count
-            $locationCounts[$entry->location_id]++;
+            // ✅ Count per location
+            $locationCounts[$entry->location_id] = ($locationCounts[$entry->location_id] ?? 0) + 1;
         }
     }
-    return view('dsReports', compact('months','spo','reportDate','entries', 'results', 'startMonth', 'endMonth', 'locationCounts', 'spoMap', 'dsOfficeName'));
+
+    // ✅ Latest report date
+    $reportDate = DailySchedule::where('Date', '<=', $today)->orderBy('Date', 'desc')->first();
+
+    return view('dsCount/dsReports', compact(
+        'months',
+        'spo',
+        'reportDate',
+        'entries',
+        'results',
+        'startMonth',
+        'endMonth',
+        'locationCounts',
+        'spoMap',
+        'dsOfficeName',
+        'controlOffices',
+        'dsID',
+        'userPrevilege'
+    ));
 }
 
-public function dsReportSummary(Request $request)
-{  
-    $today = date("Y-m-d");  // Current date 
-    $dsID = 5;
-    $dsOfficeName = "Chilaw";
-    $spo = [
-        ['id' => 1, 'name' => "Adippala","control_post_office_id"=>3,'class'=>"spo"],
-        ['id' => 2, 'name' => "Wilpotha","control_post_office_id"=>3,'class'=>"spo"],
-        ['id' => 3, 'name' => "Chilaw","control_post_office_id"=>null,'class'=>"class1"],
-        ['id' => 4, 'name' => "Pankudawa","control_post_office_id"=>null,'class'=>"class2"],
-        ['id' => 5, 'name' => "Pankudawa spo","control_post_office_id"=>4,'class'=>"spo"],
-    ];
+public function getSPOsByControlOffice($controlOfficeId)
+{
+    $subPostOffices = Locations::where('control_postoffice_id', $controlOfficeId)
+        ->get(['location_id', 'name']);
+
+    return response()->json($subPostOffices);
+}
 
 
-    // Get all distinct months from the daily_schedule table in descending order (format: Year-Month)
-    $months = DailySchedule::select('Month')
+
+public function dsReportSummary(Request $request,$id)
+{
+    $today = now()->toDateString();
+
+    // ✅ Simulate logged-in DS ID (replace with auth logic later)
+    $dsID = $id;
+    $dsOfficeName = Divsuprtnds:: where('divsuprtnd_id', $dsID)->value('divsuprtnd_name');
+
+    // ✅ Fetch post offices under this DS ID from `locations` table
+    $spoList = Locations::where('divsup_id', $dsID)->get();
+
+    // ✅ Mapping for location name display
+    $spoMap = $spoList->pluck('name', 'location_id')->toArray();
+
+    // ✅ Get all distinct months from DailySchedule (Y-m format)
+    $months = DailySchedule::select('Date')
         ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($date) => \Carbon\Carbon::parse($date)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now())) // ✅ Exclude future months
+        ->values();
 
-    $currentMonth = Carbon::now();
+    // ✅ Parse selected or default months
+    $startMonth = Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = Carbon::parse($request->input('end_month', now()->format('Y-m')));
 
-    // Set default start and end months as the current month
-    $startMonth = Carbon::parse($request->input('start_month', $currentMonth->format('Y-m')));
-    $endMonth = Carbon::parse($request->input('end_month', $currentMonth->format('Y-m')));
+    // ✅ Convert to full date range
+    $startDate = $startMonth->startOfMonth();
+    $endDate = $endMonth->endOfMonth();
 
-    // Set first and last date of selected months
-    $startMonth = $startMonth->startOfMonth()->format('Y-m-1');
-    $endMonth = $endMonth->endOfMonth()->format('Y-m-t');
-
-    // Get IDs of SPOs related to dsID
-    $relatedSPOs = collect($spo)
-        ->where('class', 'spo')
-        ->pluck('id')
-        ->toArray();
-
-    // Fetch counts for each SPO location related to dsID
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+    // dd($dailyDateIds);
+    // ✅ Get counts per location under this DS ID
     $locationCounts = EntrySummary::where('divsuprtnd_id', $dsID)
-        ->whereIn('location_id', $relatedSPOs)
+        ->whereIn('location_id', $spoList->pluck('location_id'))
         ->where('status', '!=', 'Deleted')
-        ->whereBetween('created_at', [
-            Carbon::parse($startMonth)->startOfDay(),
-            Carbon::parse($endMonth)->endOfDay()
-        ])
+        ->whereIn('daily_Date_id', $dailyDateIds)
         ->selectRaw('location_id, COUNT(*) as total')
         ->groupBy('location_id')
         ->pluck('total', 'location_id');
-
-    // Ensure all SPO locations are included
+    // dd($locationCounts);
+    // ✅ Ensure all post offices are shown (even with 0)
     $finalCounts = [];
-    foreach ($relatedSPOs as $locationId) {
-        $finalCounts[$locationId] = $locationCounts[$locationId] ?? 0;
+    foreach ($spoList as $po) {
+        $finalCounts[$po->location_id] = $locationCounts[$po->location_id] ?? 0;
     }
 
-    // Return summary view
-    return view('dsReportsSummary', [
-        'startDate' => $startMonth,
-        'endDate' => $endMonth,
+    return view('dsCount/dsReportsSummary', [
+        'startDate' => $startMonth->format('Y-m'),
+        'endDate' => $endMonth->format('Y-m'),
         'locationCounts' => $finalCounts,
-        'spo' => $spo,
-        'dsOfficeName' => $dsOfficeName,
+        'spoMap' => $spoMap,
         'months' => $months,
+        'dsOfficeName' => $dsOfficeName,
+        'dsID' => $dsID,
     ]);
 }
 
 
 
-public function dsMonthlyReport(Request $request)
+public function dsMonthlyReport(Request $request,$id)
 {
-    $dsID = 5; // Hardcoded for now
-    $dsOfficeName = "Chilaw"; // Hardcoded for now
+    $today = now()->toDateString();
+    $dsID = $id; // ✅ Hardcoded for now — replace with Auth::user()->id if needed
+    $dsOfficeName = Divsuprtnds::where('divsuprtnd_id', $dsID)->value('divsuprtnd_name');
 
-    // Hardcoded locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+    $controlOffices = Locations::where('divsup_id', $dsID)
+    ->whereNull('control_postoffice_id') // Control offices usually have no parent
+    ->get(['location_id', 'name']);
 
-    // Convert SPO array into an associative array [id => name]
-    $spoMap = collect($spo)->pluck('name', 'id')->toArray();
 
-    // Get all distinct months from the daily_schedule table in descending order
-    $months = DailySchedule::select('Month')
+    // ✅ Get SPO list under this DS
+    $spo = Locations::where('divsup_id', $dsID)->get(['location_id', 'name', 'control_postoffice_id', 'class']);
+    $spoMap = $spo->pluck('name', 'location_id')->toArray();
+
+    // ✅ All available months (from daily schedule)
+    $months = DailySchedule::select('Date')
         ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
 
-    // Set the default month to the previous month (relative to the current month)
-    $currentMonth = Carbon::now();
-    $previousMonth = $currentMonth->subMonth()->format('Y-m');
+    // ✅ Get start/end month from request or default to current month
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startDate = $startMonth->startOfMonth()->format('Y-m-d');
+    $endDate = $endMonth->endOfMonth()->format('Y-m-d');
 
-    // Get selected start and end months from the request, or default to previous month
-    $startMonth = $request->input('start_month', $previousMonth);
-    $endMonth = $request->input('end_month', $previousMonth);
+    // ✅ Get daily schedule IDs within selected date range
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
 
-    // Initialize result arrays
     $results = [];
     $locationCounts = [];
 
-    // Initialize all SPO locations with zero count
+    // ✅ Initialize all SPOs with 0 count
     foreach ($spo as $location) {
-        $locationCounts[$location['id']] = 0;
+        $locationCounts[$location->location_id] = 0;
     }
 
-    if ($startMonth && $endMonth) {
-        // Fetch daily_schedule_id's that match the selected months
-        $dailyDateIds = DailySchedule::whereBetween('Month', [$startMonth, $endMonth])
-            ->pluck('daily_schedule_id')
-            ->map(function ($id) {
-                return $id - 1; // Decrease each ID by 1
-            });
+    $entries = collect(); // Default empty
 
-        // Fetch all matching entries where divsuprtnd_id (dsID) = 5
+    if ($dailyDateIds->isNotEmpty()) {
         $entries = EntrySummary::whereIn('daily_Date_id', $dailyDateIds)
-            ->where('divsuprtnd_id', $dsID)
+            ->whereIn('location_id', $spo->pluck('location_id'))
+            ->where('status', '!=', 'Deleted')
             ->get();
 
-        // Group entries by daily_date_id and map location names
         foreach ($entries as $entry) {
             $locationName = $spoMap[$entry->location_id] ?? 'Unknown';
 
@@ -422,37 +804,49 @@ public function dsMonthlyReport(Request $request)
                 'created_at' => $entry->created_at,
             ];
 
-            // Increment the location count
-            $locationCounts[$entry->location_id]++;
+            // ✅ Count per location
+            $locationCounts[$entry->location_id] = ($locationCounts[$entry->location_id] ?? 0) + 1;
         }
     }
 
-    return view('dsMonthlyReport', compact('months', 'results', 'startMonth', 'endMonth', 'locationCounts', 'spoMap', 'dsOfficeName'));
+    // ✅ Latest report date
+    $reportDate = DailySchedule::where('Date', '<=', $today)->orderBy('Date', 'desc')->first();
+
+    return view('dsCount/dsMonthlyReport', compact(
+        'months',
+        'spo',
+        'reportDate',
+        'entries',
+        'results',
+        'startMonth',
+        'endMonth',
+        'locationCounts',
+        'spoMap',
+        'dsOfficeName',
+        'controlOffices',
+        'dsID'
+    ));
 }
 
 
-public function dsMonthlySummaryReport(Request $request)
-{
-    $dsID = 5; // Hardcoded for now
-    $dsOfficeName = "Chilaw"; // Hardcoded for now
 
-    // Hardcoded locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+public function dsMonthlySummaryReport(Request $request,$id)
+{
+    $dsID = $id;
+    $dsOfficeName = Divsuprtnds:: where('divsuprtnd_id', $dsID)->value('divsuprtnd_name');
+
+    // ✅ Fetch post offices under this DS ID from `locations` table
+    $spo = Locations::where('divsup_id', $dsID)->get();
 
     // Convert SPO array into an associative array [id => name]
     $spoMap = collect($spo)->pluck('name', 'id')->toArray();
 
     // Get all distinct months from the daily_schedule table in descending order
-    $months = DailySchedule::select('Month')
+    $months = DailySchedule::select('Date')
         ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
 
     // Set the default month to the previous month (relative to the current month)
     $currentMonth = Carbon::now();
@@ -479,11 +873,31 @@ public function dsMonthlySummaryReport(Request $request)
 
     if ($startMonth && $endMonth) {
         // Fetch daily_schedule_id's that match the selected months
-        $dailyDateIds = DailySchedule::whereBetween('Month', [$startMonth, $endMonth])
+        $dailyDateIds = DailySchedule::whereBetween('Date', [$startMonth, $endMonth])
             ->pluck('daily_schedule_id')
             ->map(function ($id) {
-                return $id - 1; // Decrease each ID by 1
+                return $id + 1; // Decrease each ID by 1
             });
+            // dd($dailyDateIds);
+         // 📊 Initialize all post office counts to zero
+    $locationCounts = [];
+    foreach ($spo as $location) {
+        $locationCounts[$location->location_id] = 0;
+    }
+
+    // 🧮 Fetch counts grouped by location
+    $counts = EntrySummary::where('divsuprtnd_id', $dsID)
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->where('status', '!=', 'Deleted')
+        ->groupBy('location_id')
+        ->selectRaw('location_id, COUNT(*) as total')
+        ->pluck('total', 'location_id');
+    // dd($counts);
+    // 🔁 Merge counts into final array
+    foreach ($counts as $locId => $total) {
+        $locationCounts[$locId] = $total;
+    }
+    //                      dd($locationCounts);
 
         // Fetch all matching entries where divsuprtnd_id (dsID) = 5
         $entries = EntrySummary::whereIn('daily_Date_id', $dailyDateIds)
@@ -501,83 +915,189 @@ public function dsMonthlySummaryReport(Request $request)
                 'status' => $entry->status,
                 'created_at' => $entry->created_at,
             ];
-
-            // Increment the location count
-            $locationCounts[$entry->location_id]++;
         }
     }
 
-    return view('dsMonthlySummary', compact('spo', 'months', 'results', 'startMonth', 'endMonth', 'locationCounts', 'spoMap','dsOfficeName'));
+    return view('dsCount/dsMonthlySummary', compact('spo', 'months', 'results', 'startMonth', 'endMonth', 'locationCounts', 'spoMap','dsOfficeName','dsID'));
 }
 
 
-public function dpmgDailyReport(Request $request)
+public function dpmgDailyReport(Request $request, $id,$userPrevilege)
 {
-    $dpmgID = 2; // Hardcoded for now
-    $dpmg_name = "Colombo";
+    $dpmgID = $id;
+    $dpmg_name = DPMG::where('dpmg_id', $dpmgID)->value('dpmg_name');
+    $userPrevilege = $userPrevilege; // Retrieve user privilege from the request or session
 
-    // Define SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+    // All DS offices under this DPMG
+    $dsOffices = Divsuprtnds::where('dpmg_id', $dpmgID)->get(['divsuprtnd_id', 'divsuprtnd_name']);
 
-    // Get available months from DailySchedule
-    $months = DailySchedule::select('Month')
+    $controlOffices = collect();
+    $spoList = collect();
+
+    if ($request->has('ds_office')) {
+        $controlOffices = Locations::where('divsup_id', $request->ds_office)
+            ->whereNull('control_postoffice_id') // Control offices have no parent
+            ->get(['location_id', 'name']);
+    }
+
+    if ($request->has('control_office')) {
+        $spoList = Locations::where('control_postoffice_id', $request->control_office)
+            ->get(['location_id', 'name']);
+    }
+
+    $months = DailySchedule::select('Date')
         ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
 
-    // Get selected month from the request, default to previous month
-    $selectedMonth = $request->input('month', now()->subMonth()->format('Y-m'));
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startDate = $startMonth->startOfMonth()->format('Y-m-d');
+    $endDate = $endMonth->endOfMonth()->format('Y-m-d');
 
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+
+    $entries = collect();
+    $finalCounts = [];
+    $itemCounts = [];
+
+    if ($request->filled('spo_office')) {
+        $entries = EntrySummary::where('dpmg_id', $dpmgID)
+            ->whereIn('daily_Date_id', $dailyDateIds)
+            ->where('location_id', $request->spo_office)
+            ->where('status', '!=', 'Cancelled')
+            ->get();
+
+        $locationCountsRaw = EntrySummary::where('dpmg_id', $dpmgID)
+            ->whereIn('daily_Date_id', $dailyDateIds)
+            ->where('location_id', $request->spo_office)
+            ->where('status', '!=', 'Deleted')
+            ->selectRaw('location_id, COUNT(*) as total')
+            ->groupBy('location_id')
+            ->pluck('total', 'location_id');
+
+        $finalCounts[$request->spo_office] = $locationCountsRaw[$request->spo_office] ?? 0;
+
+        $items = Items::all();
+        foreach ($items as $item) {
+            $acceptedCount = DailyAccepted::where('item_id', $item->itemid)
+                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
+                ->sum('quantity');
+
+            $deliveredCount = DailyDelivered::where('item_id', $item->itemid)
+                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
+                ->sum('quantity');
+
+            $itemCounts[$item->itemid] = [
+                'item_name' => $item->item_name,
+                'accepted' => $acceptedCount ?: 0,
+                'delivered' => $deliveredCount ?: 0,
+            ];
+        }
+    }
+
+    $reportDate = DailySchedule::where('Date', '<=', now()->format('Y-m-d'))
+        ->orderBy('Date', 'desc')
+        ->first();
+
+    return view('dpmgCount.dpmgDailyReport', compact(
+        'entries',
+        'startDate',
+        'endDate',
+        'finalCounts',
+        'itemCounts',
+        'dpmg_name',
+        'months',
+        'reportDate',
+        'dpmgID',
+        'dsOffices',
+        'controlOffices',
+        'spoList',
+        'userPrevilege'
+    ));
+}
+
+
+
+public function dpmgDailySummaryReport(Request $request, $id)
+{
     $today = date("Y-m-d");
+    $dpmgID = $id;
+    $dpmg_name = DPMG::where('dpmg_id', $dpmgID)->value('dpmg_name');
 
-    // Get the latest report date from DailySchedule
+    // Fetch DS offices under DPMG
+    $dsOffices = Divsuprtnds::where('dpmg_id', $dpmgID)->get();
+
+    // Fetch Control offices (initially empty, will be filtered via JS)
+    $controlOffices = collect();
+    $subPostOffices = collect();
+
+    $selectedDS = $request->input('ds_office');
+    $selectedControlOffice = $request->input('control_office');
+    $selectedSPO = $request->input('spo_office');
+
+    if ($selectedDS) {
+        $controlOffices = Locations::where('divsup_id', $selectedDS)
+            ->whereNull('control_postoffice_id')
+            ->get();
+    }
+
+    if ($selectedControlOffice) {
+        $subPostOffices = Locations::where('control_postoffice_id', $selectedControlOffice)->get();
+    }
+
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
+
     $reportDate = DailySchedule::where('Date', '<=', $today)
         ->orderBy('Date', 'Desc')
         ->first();
 
-    // Find the daily_schedule_id for the selected month
-    $dailyScheduleIDs = DailySchedule::where('Month', $selectedMonth)
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startDate = $startMonth->startOfMonth()->format('Y-m-d');
+    $endDate = $endMonth->endOfMonth()->format('Y-m-d');
+
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
         ->pluck('daily_schedule_id');
+        // dd($dailyDateIds);
 
-    // Find the daily_date_id from EntrySummary related to the found daily_schedule_ids
-    $dailyDateIDs = EntrySummary::where('dpmg_id', $dpmgID)
-        ->whereIn('daily_Date_id', $dailyScheduleIDs)
-        ->pluck('daily_Date_id')
-        ->unique();
-
-    // Fetch entries related to the found daily_date_ids
-    $entries = EntrySummary::where('dpmg_id', $dpmgID)
-        ->whereIn('daily_Date_id', $dailyDateIDs)
+    $entriesQuery = EntrySummary::where('dpmg_id', $dpmgID)
         ->where('status', '!=', 'Cancelled')
-        ->get();
+        ->whereIn('daily_Date_id', $dailyDateIds);
+        
 
-    // Extract unique location_ids linked to these entries
+    if ($selectedSPO) {
+        $entriesQuery->where('location_id', $selectedSPO);
+    }
+
+    $entries = $entriesQuery->get();
     $relatedLocations = $entries->pluck('location_id')->unique();
 
-    // Get count of entries for each location_id
-    $locationCounts = EntrySummary::where('dpmg_id', $dpmgID)
-        ->whereIn('daily_Date_id', $dailyDateIDs)
+    $locationCountsRaw = EntrySummary::where('dpmg_id', $dpmgID)
         ->where('status', '!=', 'Deleted')
+        ->whereIn('daily_Date_id', $dailyDateIds)
         ->selectRaw('location_id, COUNT(*) as total')
         ->groupBy('location_id')
         ->pluck('total', 'location_id');
 
-    // Ensure all SPO locations are included, even if they have zero entries
+    $spo = Locations::whereIn('location_id', $relatedLocations)->get();
     $finalCounts = [];
     foreach ($spo as $location) {
-        $finalCounts[$location['id']] = $locationCounts[$location['id']] ?? 0;
+        $finalCounts[$location->location_id] = $locationCountsRaw[$location->location_id] ?? 0;
     }
+    // dd($finalCounts);
 
-    // Retrieve all items
     $items = Items::all();
-
-    // Initialize an array to store accepted and delivered counts for each item
     $itemCounts = [];
     foreach ($items as $item) {
         $acceptedCount = DailyAccepted::where('item_id', $item->itemid)
@@ -593,82 +1113,210 @@ public function dpmgDailyReport(Request $request)
             'accepted' => $acceptedCount ?: 0,
             'delivered' => $deliveredCount ?: 0,
         ];
+
     }
 
-    return view('dpmgDailyReport', [
+    return view('dpmgCount/dpmgDailySummary', [
         'entries' => $entries,
-        'selectedMonth' => $selectedMonth,
+        'startDate' => $startDate,
+        'endDate' => $endDate,
+        'reportDate' => $reportDate,
         'relatedLocations' => $relatedLocations,
         'locationCounts' => $finalCounts,
         'spo' => $spo,
         'items' => $itemCounts,
         'dpmg_name' => $dpmg_name,
         'months' => $months,
-        'reportDate' => $reportDate,
+        'dpmgID' => $dpmgID,
+        'dsOffices' => $dsOffices,
+        'controlOffices' => $controlOffices,
+        'subPostOffices' => $subPostOffices,
+        'selectedDS' => $selectedDS,
+        'selectedControlOffice' => $selectedControlOffice,
+        'selectedSPO' => $selectedSPO,
     ]);
 }
 
-public function dpmgDailySummaryReport(Request $request)
+
+public function dpmgMonthlyReport(Request $request, $id)
+{
+    $dpmgID = $id;
+    $dpmg_name = DPMG::where('dpmg_id', $dpmgID)->value('dpmg_name');
+
+    // All DS offices under this DPMG
+    $dsOffices = Divsuprtnds::where('dpmg_id', $dpmgID)->get(['divsuprtnd_id', 'divsuprtnd_name']);
+
+    $controlOffices = collect();
+    $spoList = collect();
+
+    if ($request->has('ds_office')) {
+        $controlOffices = Locations::where('divsup_id', $request->ds_office)
+            ->whereNull('control_postoffice_id') // Control offices have no parent
+            ->get(['location_id', 'name']);
+    }
+
+    if ($request->has('control_office')) {
+        $spoList = Locations::where('control_postoffice_id', $request->control_office)
+            ->get(['location_id', 'name']);
+    }
+
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
+
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startMonth = $startMonth->startOfMonth()->format('Y-m-d');
+    $endMonth = $endMonth->endOfMonth()->format('Y-m-d');
+
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startMonth, $endMonth])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+
+    $entries = collect();
+    $finalCounts = [];
+    $itemCounts = [];
+
+    if ($request->filled('spo_office')) {
+        $entries = EntrySummary::where('dpmg_id', $dpmgID)
+            ->whereIn('daily_Date_id', $dailyDateIds)
+            ->where('location_id', $request->spo_office)
+            ->where('status', '!=', 'Cancelled')
+            ->get();
+
+        $locationCountsRaw = EntrySummary::where('dpmg_id', $dpmgID)
+            ->whereIn('daily_Date_id', $dailyDateIds)
+            ->where('location_id', $request->spo_office)
+            ->where('status', '!=', 'Deleted')
+            ->selectRaw('location_id, COUNT(*) as total')
+            ->groupBy('location_id')
+            ->pluck('total', 'location_id');
+
+        $finalCounts[$request->spo_office] = $locationCountsRaw[$request->spo_office] ?? 0;
+
+        $items = Items::all();
+        foreach ($items as $item) {
+            $acceptedCount = DailyAccepted::where('item_id', $item->itemid)
+                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
+                ->sum('quantity');
+
+            $deliveredCount = DailyDelivered::where('item_id', $item->itemid)
+                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
+                ->sum('quantity');
+
+            $itemCounts[$item->itemid] = [
+                'item_name' => $item->item_name,
+                'accepted' => $acceptedCount ?: 0,
+                'delivered' => $deliveredCount ?: 0,
+            ];
+        }
+    }
+
+    $reportDate = DailySchedule::where('Date', '<=', now()->format('Y-m-d'))
+        ->orderBy('Date', 'desc')
+        ->first();
+
+    return view('dpmgCount.dpmgMonthlyReport', compact(
+        'entries',
+        'startMonth',
+        'endMonth',
+        'finalCounts',
+        'itemCounts',
+        'dpmg_name',
+        'months',
+        'reportDate',
+        'dpmgID',
+        'dsOffices',
+        'controlOffices',
+        'spoList'
+    ));
+}
+
+public function dpmgMonthlySummaryReport(Request $request, $id)
 {
     $today = date("Y-m-d");
-    $dpmgID = 2; // Hardcoded for now
-    $dpmg_name="colombo";
+    $dpmgID = $id;
+    $dpmg_name = DPMG::where('dpmg_id', $dpmgID)->value('dpmg_name');
 
-    // Define SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+    // Fetch DS offices under DPMG
+    $dsOffices = Divsuprtnds::where('dpmg_id', $dpmgID)->get();
 
-    // Get the latest report date from DailySchedule
+    // Fetch Control offices (initially empty, will be filtered via JS)
+    $controlOffices = collect();
+    $subPostOffices = collect();
+
+    $selectedDS = $request->input('ds_office');
+    $selectedControlOffice = $request->input('control_office');
+    $selectedSPO = $request->input('spo_office');
+
+    if ($selectedDS) {
+        $controlOffices = Locations::where('divsup_id', $selectedDS)
+            ->whereNull('control_postoffice_id')
+            ->get();
+    }
+
+    if ($selectedControlOffice) {
+        $subPostOffices = Locations::where('control_postoffice_id', $selectedControlOffice)->get();
+    }
+
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
+
     $reportDate = DailySchedule::where('Date', '<=', $today)
         ->orderBy('Date', 'Desc')
         ->first();
 
-    // Get date range from request (default: current month)
-    $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
-    $endDate = $request->input('end_date', now()->toDateString());
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startMonth = $startMonth->startOfMonth()->format('Y-m-d');
+    $endMonth = $endMonth->endOfMonth()->format('Y-m-d');
 
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startMonth, $endMonth])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+        // dd($dailyDateIds);
 
-
-    // Fetch entries related to the given dpmg_id and within the date range
-    $entries = EntrySummary::where('dpmg_id', $dpmgID)
+    $entriesQuery = EntrySummary::where('dpmg_id', $dpmgID)
         ->where('status', '!=', 'Cancelled')
-        ->whereBetween('created_at', [
-            Carbon::parse($startDate)->startOfDay(),
-            Carbon::parse($endDate)->endOfDay()
-        ])
-        ->get();
+        ->whereIn('daily_Date_id', $dailyDateIds);
+        
 
-    // Extract unique location_ids linked to these entries
+    if ($selectedSPO) {
+        $entriesQuery->where('location_id', $selectedSPO);
+    }
+
+    $entries = $entriesQuery->get();
     $relatedLocations = $entries->pluck('location_id')->unique();
 
-    // Get count of entries for each location_id
-    $locationCounts = EntrySummary::where('dpmg_id', $dpmgID)
+    $locationCountsRaw = EntrySummary::where('dpmg_id', $dpmgID)
         ->where('status', '!=', 'Deleted')
-        ->whereBetween('created_at', [
-            Carbon::parse($startDate)->startOfDay(),
-            Carbon::parse($endDate)->endOfDay()
-        ])
+        ->whereIn('daily_Date_id', $dailyDateIds)
         ->selectRaw('location_id, COUNT(*) as total')
         ->groupBy('location_id')
         ->pluck('total', 'location_id');
 
-    // Ensure all SPO locations are included, even if they have zero entries
+    $spo = Locations::whereIn('location_id', $relatedLocations)->get();
     $finalCounts = [];
     foreach ($spo as $location) {
-        $finalCounts[$location['id']] = $locationCounts[$location['id']] ?? 0;
+        $finalCounts[$location->location_id] = $locationCountsRaw[$location->location_id] ?? 0;
     }
+    // dd($finalCounts);
 
-    // Retrieve all items
     $items = Items::all();
-
-    // Initialize an array to store accepted and delivered counts for each item
     $itemCounts = [];
-
     foreach ($items as $item) {
         $acceptedCount = DailyAccepted::where('item_id', $item->itemid)
             ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
@@ -678,263 +1326,56 @@ public function dpmgDailySummaryReport(Request $request)
             ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
             ->sum('quantity');
 
-        // Store in the associative array
         $itemCounts[$item->itemid] = [
             'item_name' => $item->item_name,
-            'accepted' => $acceptedCount ?: 0, // If null, default to 0
+            'accepted' => $acceptedCount ?: 0,
             'delivered' => $deliveredCount ?: 0,
         ];
+
     }
 
-    return view('dpmgDailySummary', [
+    return view('dpmgCount/dpmgMonthlySummary', [
         'entries' => $entries,
-        'startDate' => $startDate,
-        'endDate' => $endDate,
+        'startDate' => $startMonth,
+        'endDate' => $endMonth,
         'reportDate' => $reportDate,
         'relatedLocations' => $relatedLocations,
         'locationCounts' => $finalCounts,
         'spo' => $spo,
-        'items' => $itemCounts, // Pass item count details to the view
-        'dpmg_name'=>$dpmg_name,
+        'items' => $itemCounts,
+        'dpmg_name' => $dpmg_name,
+        'months' => $months,
+        'dpmgID' => $dpmgID,
+        'dsOffices' => $dsOffices,
+        'controlOffices' => $controlOffices,
+        'subPostOffices' => $subPostOffices,
+        'selectedDS' => $selectedDS,
+        'selectedControlOffice' => $selectedControlOffice,
+        'selectedSPO' => $selectedSPO,
     ]);
-}
-
-public function dpmgMonthlyReport(Request $request)
-{
-    $dpmgID = 2; // Hardcoded for now
-    $dpmg_name = "colombo";
-
-    // Hardcoded SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
-
-    // Convert SPO array into an associative array [id => name]
-    $spoMap = collect($spo)->pluck('name', 'id')->toArray();
-
-    // Get all distinct months from the daily_schedule table in descending order
-    $months = DailySchedule::select('Month')
-        ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
-
-    // Get the current month in `Y-m` format (e.g., 2025-02)
-    $currentMonth = now()->format('Y-m');
-
-    // Get selected start and end months from the request or default to the previous month
-    if ($request->has('start_month') && $request->has('end_month')) {
-        $startMonth = Carbon::parse($request->input('start_month'))->format('Y-m-01');
-        $endMonth = Carbon::parse($request->input('end_month'))->format('Y-m-t');
-    } else {
-        $startMonth = Carbon::now()->subMonth()->format('Y-m-01');
-        $endMonth = Carbon::now()->subMonth()->format('Y-m-t');
-    }
-
-    // if($startMonth==null || $endMonth==null){
-    //     $startMonth = date('Y-m');
-    //     $endMonth = date('Y-m');
-    // }
-    //dd($startMonth,$endMonth);
-
-    // Initialize result arrays
-    $results = [];
-    $locationCounts = [];
-
-    // Initialize all SPO locations with zero count
-    foreach ($spo as $location) {
-        $locationCounts[$location['id']] = 0;
-    }
-
-    // Retrieve all items
-    $items = Items::all();
-
-    // Initialize an array to store accepted and delivered counts for each item
-    $itemCounts = [];
-
-    // Set default counts for each item
-    foreach ($items as $item) {
-        $itemCounts[$item->itemid] = [
-            'item_name' => $item->item_name,
-            'accepted' => 0,
-            'delivered' => 0,
-        ];
-    }
-
-    if ($startMonth && $endMonth) {
-        // Fetch daily_schedule_id's that match the selected months
-        $dailyDateIds = DailySchedule::whereBetween('Month', [$startMonth, $endMonth])
-            ->pluck('daily_schedule_id')
-            ->map(function ($id) {
-                return $id - 1; // Decrease each ID by 1
-            });
-//dd($dailyDateIds);
-        // Fetch all matching entries where dpmg_id = 2
-        $entries = EntrySummary::whereIn('daily_Date_id', $dailyDateIds)
-            ->where('dpmg_id', $dpmgID)
-            ->get();
-
-        // Group entries by daily_date_id and map location names
-        foreach ($entries as $entry) {
-            $locationName = $spoMap[$entry->location_id] ?? 'Unknown';
-
-            $results[$entry->daily_Date_id][] = [
-                'data_Entry_id' => $entry->data_Entry_id,
-                'location_id' => $entry->location_id,
-                'location_name' => $locationName,
-                'status' => $entry->status,
-                'created_at' => $entry->created_at,
-            ];
-        
-            // Increment the location count
-            $locationCounts[$entry->location_id]++;
-        }
-
-        // Calculate item accepted and delivered counts
-        foreach ($items as $item) {
-            $acceptedCount = MonthlyAccepted::where('item_id', $item->itemid)
-                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
-                ->sum('quantity');
-
-            $deliveredCount = MonthlyDelivered::where('item_id', $item->itemid)
-                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
-                ->sum('quantity');
-
-            // Store in the associative array
-            $itemCounts[$item->itemid] = [
-                'item_name' => $item->item_name,
-                'accepted' => $acceptedCount ?: 0, // If null, default to 0
-                'delivered' => $deliveredCount ?: 0,
-            ];
-        }
-    }
-
-    return view('dpmgMonthlyReport', compact('months', 'results', 'startMonth', 'endMonth', 'locationCounts', 'spoMap', 'items', 'itemCounts', 'dpmg_name', 'entries'));
-}
-
-
-public function dpmgMonthlySummaryReport(Request $request)
-{
-    $dpmgID = 2; // Hardcoded for now
-    $dpmg_name = "Colombo";
-
-    // Hardcoded SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
-    
-    // Convert SPO array into an associative array [id => name]
-    $spoMap = collect($spo)->pluck('name', 'id')->toArray();
-
-    // Get all distinct months from the daily_schedule table in descending order
-    $months = DailySchedule::select('Month')
-        ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
-
-    // Get selected start and end months from the request or default to the previous month
-    if ($request->has('start_month') && $request->has('end_month')) {
-        $startMonth = Carbon::parse($request->input('start_month'))->format('Y-m-01');
-        $endMonth = Carbon::parse($request->input('end_month'))->format('Y-m-t');
-    } else {
-        $startMonth = Carbon::now()->subMonth()->format('Y-m-01');
-        $endMonth = Carbon::now()->subMonth()->format('Y-m-t');
-    }
-    //dd($startMonth,$endMonth);
-
-    // Initialize result arrays
-    $results = [];
-    $locationCounts = [];
-
-    // Initialize all SPO locations with zero count
-    foreach ($spo as $location) {
-        $locationCounts[$location['id']] = 0;
-    }
-
-    // Retrieve all items
-    $items = Items::all();
-
-    // Initialize an array to store accepted and delivered counts for each item
-    $itemCounts = [];
-
-    // Set default counts for each item
-    foreach ($items as $item) {
-        $itemCounts[$item->itemid] = [
-            'item_name' => $item->item_name,
-            'accepted' => 0,
-            'delivered' => 0,
-        ];
-    }
-
-    if ($startMonth && $endMonth) {
-        // Fetch daily_schedule_id's that match the selected months
-       
-        
-            $dailyDateIds = DailySchedule::whereBetween('Month', [$startMonth, $endMonth])
-            ->pluck('daily_schedule_id')
-            ->map(function ($id) {
-                return $id - 1; // Decrease each ID by 1
-            });
-        
-       
-        
-        // Fetch all matching entries where dpmg_id = 2
-        $entries = EntrySummary::whereIn('daily_Date_id', $dailyDateIds)
-            ->where('dpmg_id', $dpmgID)
-            ->get();
-            //dd($entries);
-
-        // Group entries by daily_date_id and map location names
-        foreach ($entries as $entry) {
-            $locationName = $spoMap[$entry->location_id] ?? 'Unknown';
-
-            $results[$entry->daily_Date_id][] = [
-                'data_Entry_id' => $entry->data_Entry_id,
-                'location_id' => $entry->location_id,
-                'location_name' => $locationName,
-                'status' => $entry->status,
-                'created_at' => $entry->created_at,
-            ];
-
-            // Increment the location count
-            $locationCounts[$entry->location_id]++;
-        }
-
-        // Calculate item accepted and delivered counts
-        foreach ($items as $item) {
-            $acceptedCount = MonthlyAccepted::where('item_id', $item->itemid)
-                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
-                ->sum('quantity');
-
-            $deliveredCount = MonthlyDelivered::where('item_id', $item->itemid)
-                ->whereIn('data_Entry_id', $entries->pluck('data_Entry_id'))
-                ->sum('quantity');
-
-            // Store in the associative array
-            $itemCounts[$item->itemid] = [
-                'item_name' => $item->item_name,
-                'accepted' => $acceptedCount ?: 0, // If null, default to 0
-                'delivered' => $deliveredCount ?: 0,
-            ];
-        }
-    }
-
-    return view('dpmgMonthlySummary', compact('months', 'results', 'startMonth', 'endMonth', 'locationCounts', 'spoMap', 'items', 'itemCounts', 'dpmg_name'));
 }
 
 public function islandWideReport(Request $request)
 {
-    // Get start and end date from request (default: current month)
-    $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
-    $endDate = $request->input('end_date', now()->toDateString());
+    $months = DailySchedule::select('Date')
+        ->distinct()
+        ->orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(fn($d) => \Carbon\Carbon::parse($d)->format('Y-m'))
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()));
 
+
+    $startMonth = \Carbon\Carbon::parse($request->input('start_month', now()->format('Y-m')));
+    $endMonth = \Carbon\Carbon::parse($request->input('end_month', now()->format('Y-m')));
+    $startMonth = $startMonth->startOfMonth()->format('Y-m-d');
+    $endMonth = $endMonth->endOfMonth()->format('Y-m-d');
+
+    // dd($startMonth, $endMonth);
+
+   
+    $dailyDateIds = DailySchedule::whereBetween('Date', [$startMonth, $endMonth])
+        ->pluck('daily_schedule_id');
     // Fetch all divsuprtnd records
     $divsuprtnds = Ds::all();
 
@@ -946,181 +1387,216 @@ public function islandWideReport(Request $request)
         $entryCounts[$divsuprtnd->divsuprtnd_id] = [
             'divsuprtnd_name' => $divsuprtnd->divsuprtnd_name,
             'total_entries' => EntrySummary::where('divsuprtnd_id', $divsuprtnd->divsuprtnd_id)
-                ->whereBetween('created_at', [
-                    Carbon::parse($startDate)->startOfDay(), // Sets time to 00:00:00
-                    Carbon::parse($endDate)->endOfDay()      // Sets time to 23:59:59
-                ])
+                ->whereIn('daily_Date_id', $dailyDateIds)
                 ->count(),
         ];
     }
 
     // Pass data to the view
-    return view('islandWide', compact('entryCounts', 'startDate', 'endDate'));
+    return view('islandCount/islandWide', compact('entryCounts', 'startMonth', 'endMonth', 'months'));
 }
+
+
 
 public function islandWideDailyItems(Request $request)
 {
-    // Define SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+    // Get all DS Offices for dropdown
+    $dsOffices = Divsuprtnds::all();
 
-    // Get the latest report date from DailySchedule
-    $reportDate = DailySchedule::where('Date', '<=', now()->toDateString())
-        ->orderBy('Date', 'Desc')
-        ->first();
+    // Get all unique months from DailySchedule table (format: Y-m)
+    $months = DailySchedule::orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(function ($date) {
+            return Carbon::parse($date)->format('Y-m');
+        })
+        ->unique()
+        ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()))
+        ->values();
 
-    // Get date range from request (default: current month)
-    $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
-    $endDate = $request->input('end_date', now()->toDateString());
+    // Handle default filters
+    $selectedDsOfficeId = $request->input('ds_office_id');
+    $startMonth = $request->input('start_month', Carbon::now()->subMonth()->format('Y-m'));
+    $endMonth = $request->input('end_month', Carbon::now()->format('Y-m'));
 
-    // Fetch entries within the given date range
+    // If no DS Office selected yet, just return dropdown
+    if (!$selectedDsOfficeId) {
+        return view('islandCount/islandWideDailyItems', [
+            'dsOffices' => $dsOffices,
+            'months' => $months,
+            'selectedDsOfficeId' => null,
+            'spoItemCounts' => [],
+            'items' => [],
+            'startMonth' => $startMonth,
+            'endMonth' => $endMonth,
+        ]);
+    }
+
+    // Get post offices under the selected DS office
+    $postOffices = Locations::where('divsup_id', $selectedDsOfficeId)->get();
+
+    // Get date range from start and end month
+    $startDate = Carbon::parse($startMonth . '-01')->startOfMonth();
+    $endDate = Carbon::parse($endMonth . '-01')->endOfMonth();
+
+     $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+        ->pluck('daily_schedule_id');
+
+    // Get all relevant entries
     $entries = EntrySummary::where('status', '!=', 'Cancelled')
-        ->whereBetween('created_at', [
-            Carbon::parse($startDate)->startOfDay(),
-            Carbon::parse($endDate)->endOfDay()
-        ])
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->whereIn('location_id', $postOffices->pluck('location_id'))
         ->get();
+        //dd($entries);
 
-    // Extract unique location_ids from entries
-    $relatedLocations = $entries->pluck('location_id')->unique();
+    // Get all items
+    $items = Items::all();
 
-    // Initialize an array to store SPO-wise item counts
+    // SPO-wise item summary
     $spoItemCounts = [];
 
-    foreach ($spo as $location) {
-        $locationId = $location['id'];
+    foreach ($postOffices as $postOffice) {
+        $locationId = $postOffice->location_id;
+        $locationName = $postOffice->name;
 
-        // Get entries for the specific SPO location
         $spoEntries = $entries->where('location_id', $locationId);
 
-        // Initialize accepted and delivered item counts for each location
         $acceptedCounts = [];
         $deliveredCounts = [];
 
-        // Retrieve all items
-        $items = Items::all();
-
         foreach ($items as $item) {
-            // Get total accepted quantity per item for the location
-            $acceptedCount = DailyAccepted::where('item_id', $item->itemid)
+            $accepted = DailyAccepted::where('item_id', $item->itemid)
                 ->whereIn('data_Entry_id', $spoEntries->pluck('data_Entry_id'))
                 ->sum('quantity');
 
-            // Get total delivered quantity per item for the location
-            $deliveredCount = DailyDelivered::where('item_id', $item->itemid)
+            $delivered = DailyDelivered::where('item_id', $item->itemid)
                 ->whereIn('data_Entry_id', $spoEntries->pluck('data_Entry_id'))
                 ->sum('quantity');
 
-            // Store counts in an array
-            $acceptedCounts[$item->itemid] = $acceptedCount ?: 0; // Default to 0 if null
-            $deliveredCounts[$item->itemid] = $deliveredCount ?: 0;
+            $acceptedCounts[$item->itemid] = $accepted ?: 0;
+            $deliveredCounts[$item->itemid] = $delivered ?: 0;
         }
 
-        // Store data for each location
         $spoItemCounts[$locationId] = [
-            'location' => $location['name'],
+            'location' => $locationName,
             'accepted' => $acceptedCounts,
             'delivered' => $deliveredCounts,
         ];
     }
 
-    return view('islandWideDailyItems', [
-        'startDate' => $startDate,
-        'endDate' => $endDate,
-        'reportDate' => $reportDate,
-        'spo' => $spo,
-        'spoItemCounts' => $spoItemCounts, // Pass data to Blade
-        'items' => $items, // Pass all items for table headers
+    return view('islandCount/islandWideDailyItems', [
+        'dsOffices' => $dsOffices,
+        'months' => $months,
+        'selectedDsOfficeId' => $selectedDsOfficeId,
+        'spoItemCounts' => $spoItemCounts,
+        'items' => $items,
+        'startMonth' => $startMonth,
+        'endMonth' => $endMonth,
     ]);
 }
+
 
 public function islandWideMonthlyItems(Request $request)
 {
-    // Define SPO locations
-    $spo = [
-        ['id' => 1, 'name' => "Adippala"],
-        ['id' => 2, 'name' => "Wilpotha"],
-        ['id' => 3, 'name' => "Chilaw"],
-        ['id' => 4, 'name' => "Galle"],
-        ['id' => 5, 'name' => "Pankudawa"],
-    ];
+    // Get all DS Offices for dropdown
+    $dsOffices = Divsuprtnds::all();
 
-    // Get the latest report date from DailySchedule
-    $months = DailySchedule::select('Month')
-        ->distinct()
-        ->orderBy('Month', 'desc')
-        ->pluck('Month');
+    // Get all unique months from DailySchedule table (format: Y-m)
+    $months = DailySchedule::orderBy('Date', 'asc')
+        ->pluck('Date')
+        ->map(function ($date) {
+            return Carbon::parse($date)->format('Y-m');
+        })
+        ->unique()
+       ->filter(fn($month) => \Carbon\Carbon::parse($month)->lessThanOrEqualTo(now()))
+        ->values();
 
+    // Handle default filters
+    $selectedDsOfficeId = $request->input('ds_office_id');
+    $startMonth = $request->input('start_month', Carbon::now()->subMonth()->format('Y-m'));
+    $endMonth = $request->input('end_month', Carbon::now()->format('Y-m'));
 
-    // Check if user provided a date range, otherwise set to the previous month
-    if ($request->has('start_month') && $request->has('end_month')) {
-        $startMonth = Carbon::parse($request->input('start_month'))->format('Y-m-01');
-        $endMonth = Carbon::parse($request->input('end_month'))->format('Y-m-28');
-    } else {
-        $startMonth = Carbon::now()->subMonth()->format('Y-m-01');
-        $endMonth = Carbon::now()->subMonth()->format('Y-m-28');
+    // If no DS Office selected yet, just return dropdown
+    if (!$selectedDsOfficeId) {
+        return view('islandCount/islandWideMonthlyItems', [
+            'dsOffices' => $dsOffices,
+            'months' => $months,
+            'selectedDsOfficeId' => null,
+            'spoItemCounts' => [],
+            'items' => [],
+            'startMonth' => $startMonth,
+            'endMonth' => $endMonth,
+        ]);
     }
-    //dd($startMonth,$endMonth);
 
-    // Fetch entries within the given date range
+    // Get post offices under the selected DS office
+    $postOffices = Locations::where('divsup_id', $selectedDsOfficeId)->get();
+
+    // Get date range from start and end month
+    $startDate = Carbon::parse($startMonth . '-01')->startOfMonth();
+    $endDate = Carbon::parse($endMonth . '-01')->endOfMonth();
+
+     $dailyDateIds = DailySchedule::whereBetween('Date', [$startDate, $endDate])
+            ->pluck('daily_schedule_id')
+            ->map(function ($id) {
+                return $id + 1; // Decrease each ID by 1
+            });
+
+    // Get all relevant entries
     $entries = EntrySummary::where('status', '!=', 'Cancelled')
-        ->whereBetween('created_at', [$startMonth, $endMonth])
+        ->whereIn('daily_Date_id', $dailyDateIds)
+        ->whereIn('location_id', $postOffices->pluck('location_id'))
         ->get();
+        //dd($entries);
 
-    // Initialize an array to store SPO-wise item counts
+    // Get all items
+    $items = Items::all();
+
+    // SPO-wise item summary
     $spoItemCounts = [];
 
-    foreach ($spo as $location) {
-        $locationId = $location['id'];
+    foreach ($postOffices as $postOffice) {
+        $locationId = $postOffice->location_id;
+        $locationName = $postOffice->name;
 
-        // Get entries for the specific SPO location
         $spoEntries = $entries->where('location_id', $locationId);
 
-        // Initialize accepted and delivered item counts for each location
         $acceptedCounts = [];
         $deliveredCounts = [];
 
-        // Retrieve all items
-        $items = Items::all();
-
         foreach ($items as $item) {
-            // Get total accepted quantity per item for the location
-            $acceptedCount = MonthlyAccepted::where('item_id', $item->itemid)
+            $accepted = MonthlyAccepted::where('item_id', $item->itemid)
                 ->whereIn('data_Entry_id', $spoEntries->pluck('data_Entry_id'))
                 ->sum('quantity');
+                // dd($accepted);
 
-            // Get total delivered quantity per item for the location
-            $deliveredCount = MonthlyDelivered::where('item_id', $item->itemid)
+            $delivered = MonthlyDelivered::where('item_id', $item->itemid)
                 ->whereIn('data_Entry_id', $spoEntries->pluck('data_Entry_id'))
                 ->sum('quantity');
+                // dd($delivered);
 
-            // Store counts in an array
-            $acceptedCounts[$item->itemid] = $acceptedCount ?: 0; // Default to 0 if null
-            $deliveredCounts[$item->itemid] = $deliveredCount ?: 0;
+            $acceptedCounts[$item->itemid] = $accepted ?: 0;
+            $deliveredCounts[$item->itemid] = $delivered ?: 0;
         }
 
-        // Store data for each location
         $spoItemCounts[$locationId] = [
-            'location' => $location['name'],
+            'location' => $locationName,
             'accepted' => $acceptedCounts,
             'delivered' => $deliveredCounts,
         ];
     }
 
-    return view('islandWideMonthlyItems', [
+    return view('islandCount/islandWideMonthlyItems', [
+        'dsOffices' => $dsOffices,
+        'months' => $months,
+        'selectedDsOfficeId' => $selectedDsOfficeId,
+        'spoItemCounts' => $spoItemCounts,
+        'items' => $items,
         'startMonth' => $startMonth,
         'endMonth' => $endMonth,
-        'months' => $months,
-        'spo' => $spo,
-        'spoItemCounts' => $spoItemCounts, // Pass data to Blade
-        'items' => $items, // Pass all items for table headers
     ]);
 }
+
+
 
 public function generateDsReport(Request $request)
     {

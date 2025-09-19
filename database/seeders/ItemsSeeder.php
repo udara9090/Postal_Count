@@ -65,7 +65,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 7,
-                'item_name' => 'Air Mail',
+                'item_name' => 'Air Mail Sea',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 1,
@@ -73,7 +73,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 8,
-                'item_name' => 'Normal Mails',
+                'item_name' => 'Normal Mails Sea',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 1,
@@ -81,7 +81,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 9,
-                'item_name' => 'Mails',
+                'item_name' => 'Mails Sea',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 1,
@@ -89,7 +89,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 10,
-                'item_name' => 'Printed Items',
+                'item_name' => 'Printed Items Sea',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 1,
@@ -97,14 +97,14 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 11,
-                'item_name' => 'Small Packets',
+                'item_name' => 'Small Packets Sea',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 1,
                 'item_category' => 'sea',
             ],[
                 'itemid' => 12,
-                'item_name' => 'U Packets',
+                'item_name' => 'U Packets Sea',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 1,
@@ -112,7 +112,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 13,
-                'item_name' => 'Air Mail',
+                'item_name' => 'Air Mail Air',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 2,
@@ -120,7 +120,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 14,
-                'item_name' => 'Normal Mails',
+                'item_name' => 'Normal Mails Air',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 2,
@@ -128,7 +128,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 15,
-                'item_name' => 'Mails',
+                'item_name' => 'Mails Air',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 2,
@@ -136,7 +136,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 16,
-                'item_name' => 'Printed Items',
+                'item_name' => 'Printed Items Air',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 2,
@@ -144,7 +144,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 17,
-            'item_name' => 'Small Packets',
+                'item_name' => 'Small Packets Air',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 2,
@@ -152,7 +152,7 @@ class ItemsSeeder extends Seeder
             ],
             [
                 'itemid' => 18,
-                'item_name' => 'U Packets',
+                'item_name' => 'U Packets Air',
                 'created_at' => now(),
                 'updated_at' => now(),
                 'column_no' => 2,

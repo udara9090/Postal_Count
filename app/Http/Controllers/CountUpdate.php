@@ -11,31 +11,33 @@ use App\Models\MonthlyDelivered;
 use App\Models\Dpmg;
 use App\Models\DailySchedule;
 use App\Models\Items;
+use App\Models\Locations;
+use App\Models\Divsuprtnds;
+use Dotenv\Parser\Entry;
 
 class CountUpdate extends Controller
 {
     public function edit($data_Entry_id)
     {
         // Fetch data entry summary record
-        
+        $location_id=EntrySummary::where('data_Entry_id', $data_Entry_id)->value('location_id');
+        // dd($location_id);
+        $location_name= Locations::where('location_id', $location_id)->pluck('name')->first();
+        // dd($location_name);
 
-        $spo[0]['name']="Adippala";
-        $spo[1]['name']="Wilpotha";
-        $spo[2]['name']="Chilaw";
-
-        $spo[0]['id']=1;
-        $spo[1]['id']=2;
-        $spo[2]['id']=3;
-
-       $user_id=1; 
-       $user_name="Admin";
-       $location_id=5;
-       //$controlOfficeId=2;
-       $dpmg_id=2;
-       $ds_id=5;
+        $ds_id=EntrySummary::where('data_Entry_id', $data_Entry_id)->value('divsuprtnd_id');
+        $dsname = Divsuprtnds::where('divsuprtnd_id', $ds_id)->value('divsuprtnd_name');
 
 
-       $location_name="Chilaw";
+        // $spo[0]['name']="Adippala";
+        // $spo[1]['name']="Wilpotha";
+        // $spo[2]['name']="Chilaw";
+
+        // $spo[0]['id']=1;
+        // $spo[1]['id']=2;
+        // $spo[2]['id']=3;
+
+       
        $data_entry_location_id=3;
        $today=date("Y-m-d");
        $latestDate = DailySchedule::orderBy('Date', 'desc')->first();
@@ -76,8 +78,6 @@ class CountUpdate extends Controller
             'monthlyAccepted',
             'monthlyDelivered',
             'location',
-            'dpmg',
-            'spo',
             'location_name',
             'data_entry_location_id',
             'reportDate',
@@ -85,14 +85,15 @@ class CountUpdate extends Controller
             'latestDate',
             'schedule_id',
             'month',
-            'user_id',
+            
             'reportDateId',
             'location_id',
             'ds_id',
-            'dpmg_id',
+            
             'data_entry_location_name',
             'schedule',
             'Items',
+            'dsname'
             
         ));
     }
@@ -150,7 +151,7 @@ public function update(Request $request, $data_Entry_id)
             'status' => 'Updated' // Optionally update status
         ]);
 
-    return redirect()->back()->with('success', 'Entries updated successfully!');
+    return redirect()->to(url()->previous())->with('success', 'Entries updated successfully!');
 }
 
 public function softDelete($data_Entry_id)

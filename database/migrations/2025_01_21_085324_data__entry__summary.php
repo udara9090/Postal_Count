@@ -14,7 +14,7 @@ return new class extends Migration
             $table->bigInteger('location_id');
             $table->bigInteger('user_id');
             $table->bigInteger('data_entry_location_id');
-            $table->enum('status', ['Pending', 'Updated', 'Deleted']);
+            $table->enum('status', ['Completed','Pending', 'Updated', 'Deleted']);
             $table->bigInteger('dpmg_id');
             $table->bigInteger('divsuprtnd_id');
             $table->bigInteger('updated_by')->nullable();
